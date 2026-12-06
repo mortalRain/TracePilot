@@ -469,8 +469,14 @@ services:
 networks:
   default:
     name: tracepilot-demo
+    ipam:
+      config:
+        - subnet: 10.211.210.0/24
   observability:
     name: tracepilot-observability
+    ipam:
+      config:
+        - subnet: 10.211.211.0/24
   agent-data:
     name: tracepilot-agent-data
     internal: true

@@ -36,7 +36,11 @@ static_resources:
                           route: {cluster: collector_http, prefix_rewrite: /v1/traces}
                         - match:
                             safe_regex:
-                              regex: '(?i)^/(otlp-http|feature[^/]*|flagservice|flagd|loadgen|telemetry|opamp|profiles|chatbot|agent|mcp|jaeger|grafana|admin)(/.*)?$'
+                              regex: '(?i)^/(otlp-http|feature[^/]*|flagservice|flagd|loadgen|telemetry|opamp)(/.*)?$'
+                          direct_response: {status: 404}
+                        - match:
+                            safe_regex:
+                              regex: '(?i)^/(profiles|chatbot|agent|mcp|jaeger|grafana|admin)(/.*)?$'
                           direct_response: {status: 404}
                         - match: {prefix: /images/}
                           route: {cluster: images, prefix_rewrite: "/"}

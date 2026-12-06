@@ -183,8 +183,10 @@ def verify_components():
     manager = resources["listeners"][0]["filter_chains"][0]["filters"][0]["typed_config"]
     rules = manager["route_config"]["virtual_hosts"][0]["routes"]
     require(manager["normalize_path"] and rules[0]["match"]["path"] == "/otlp-http/v1/traces"
-            and rules[1]["direct_response"]["status"] == 404 and rules[2]["match"]["prefix"] == "/images/"
-            and rules[3]["route"]["cluster"] == "frontend", "G06 Envoy routing")
+            and all(rule["direct_response"]["status"] == 404 and "safe_regex" in rule["match"]
+                    for rule in rules[1:3])
+            and rules[3]["match"]["prefix"] == "/images/"
+            and rules[4]["route"]["cluster"] == "frontend", "G06 Envoy routing")
     sql = read("infra/database/init/001_extensions.sql")
     require(set(sql.splitlines()) == {"CREATE EXTENSION IF NOT EXISTS vector;",
                                      "CREATE EXTENSION IF NOT EXISTS pgcrypto;"}, "G05 DB extensions")
