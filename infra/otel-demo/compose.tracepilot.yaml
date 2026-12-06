@@ -297,10 +297,7 @@ services:
     environment: !override
       GOMEMLIMIT: 240MiB
       POSTGRES_MONITORING_PASSWORD: ${POSTGRES_MONITORING_PASSWORD}
-    networks: [default, observability, docker-api]
-    depends_on:
-      docker-socket-proxy:
-        condition: service_started
+    networks: [default, observability]
     volumes: !override
       - ../../collector/otelcol-config.yaml:/etc/otelcol-config.yml:ro
 
@@ -362,49 +359,6 @@ services:
     volumes:
       - ../../observability/loki.yaml:/etc/loki/tracepilot.yaml:ro
       - loki:/loki
-
-  docker-socket-proxy:
-    image: ghcr.io/tecnativa/docker-socket-proxy:3.4@sha256:01176edb596f186be864c39e8455f42851a45371550bed17a915e349529e70eb
-    platform: linux/amd64
-    container_name: tracepilot-docker-socket-proxy
-    restart: unless-stopped
-    logging: *logging
-    deploy:
-      resources:
-        limits:
-          memory: 64m
-          cpus: "1"
-          pids: 128
-    networks: [docker-api]
-    user: "0:0"
-    read_only: true
-    tmpfs: ["/tmp:mode=1777"]
-    cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
-    environment:
-      DISABLE_IPV6: "1"
-      CONTAINERS: "1"
-      PING: "1"
-      VERSION: "1"
-      EVENTS: "1"
-      INFO: "0"
-      POST: "0"
-      AUTH: "0"
-      SECRETS: "0"
-      EXEC: "0"
-      BUILD: "0"
-      IMAGES: "0"
-      VOLUMES: "0"
-      NETWORKS: "0"
-      SYSTEM: "0"
-      ALLOW_START: "0"
-      ALLOW_STOP: "0"
-      ALLOW_RESTARTS: "0"
-      ALLOW_PAUSE: "0"
-      ALLOW_UNPAUSE: "0"
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
-      - ../../collector/docker-socket-proxy.cfg:/usr/local/etc/haproxy/haproxy.cfg.template:ro
 
   agent-db:
     image: pgvector/pgvector:0.8.7-pg17-bookworm@sha256:0a547a6067fdea4eec4cfb0887c4ddae2e91b1932cecc071541c14ee318312ce
@@ -517,9 +471,6 @@ networks:
     name: tracepilot-demo
   observability:
     name: tracepilot-observability
-  docker-api:
-    name: tracepilot-docker-api
-    internal: true
   agent-data:
     name: tracepilot-agent-data
     internal: true

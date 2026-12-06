@@ -32,4 +32,4 @@ The following commands are for a later work package. Start with the default stac
 | Prometheus | `http://127.0.0.1:19090` |
 | Grafana (`ui`) | `http://127.0.0.1:13000` |
 
-Use synthetic data only. The shared Docker Engine is a trust boundary with access to other workloads. The Docker proxy limits methods and paths, and the Collector filters Docker metrics before export. See [infrastructure](docs/infrastructure.md), the [scenario contract](docs/scenario-contract.md), and the [static acceptance report](docs/acceptance/WP-01B-2.md).
+Use synthetic data only. The shared Docker Engine is a trust boundary with access to other workloads. Docker Stats and the socket proxy are disabled until project-scoped API reads can be verified. See [infrastructure](docs/infrastructure.md), the [scenario contract](docs/scenario-contract.md), and the [static acceptance report](docs/acceptance/WP-01B-2.md).

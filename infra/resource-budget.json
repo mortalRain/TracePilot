@@ -8,7 +8,6 @@
     "cart": 192,
     "checkout": 48,
     "currency": 32,
-    "docker-socket-proxy": 64,
     "email": 192,
     "flagd": 96,
     "frontend": 256,
@@ -27,17 +26,17 @@
     "valkey-cart": 64
   },
   "totals": {
-    "default": 4116,
-    "agent": 4500,
-    "ui": 4308,
-    "agent_ui": 4692,
+    "default": 4052,
+    "agent": 4436,
+    "ui": 4244,
+    "agent_ui": 4628,
     "demo": 2964,
-    "future": 5140
+    "future": 5076
   },
   "futureReservations": {
     "agentApi": 512,
     "runner": 128
   },
   "engineAvailableMiB": 5923,
-  "futureHeadroomMiB": 783
+  "futureHeadroomMiB": 847
 }

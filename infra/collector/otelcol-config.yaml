@@ -28,31 +28,12 @@ receivers:
           scrape_interval: 15s
           static_configs:
             - targets: ["ad:9465"]
-  docker_stats:
-    endpoint: tcp://docker-socket-proxy:2375
-    collection_interval: 15s
-    container_labels_to_metric_labels:
-      com.docker.compose.project: tracepilot.compose.project
-    resource_attributes:
-      container.command_line: {enabled: false}
-    metrics:
-      container.cpu.utilization: {enabled: true}
-      container.memory.rss: {enabled: true}
-      container.memory.anon: {enabled: true}
 
 processors:
   memory_limiter:
     check_interval: 1s
     limit_mib: 300
     spike_limit_mib: 60
-  filter/docker_project:
-    error_mode: propagate
-    metric_conditions:
-      - 'resource.attributes["tracepilot.compose.project"] == nil or resource.attributes["tracepilot.compose.project"] != "tracepilot"'
-  resource/docker:
-    attributes:
-      - {key: service.namespace, action: upsert, value: tracepilot}
-      - {key: service.name, action: upsert, value: docker-stats}
   transform/redact:
     error_mode: propagate
     trace_statements:
@@ -114,10 +95,6 @@ service:
     metrics:
       receivers: [otlp, span_metrics, prometheus/ad, redis, postgresql, http_check/frontend-proxy]
       processors: [memory_limiter, batch]
-      exporters: [otlp_http/prometheus]
-    metrics/docker:
-      receivers: [docker_stats]
-      processors: [memory_limiter, filter/docker_project, resource/docker, batch]
       exporters: [otlp_http/prometheus]
     logs:
       receivers: [otlp]

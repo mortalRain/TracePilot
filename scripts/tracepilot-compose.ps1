@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory, Position = 0)]
-    [ValidateSet('config', 'up', 'stop')]
+    [ValidateSet('config', 'pull', 'up', 'stop')]
     [string]$Action,
     [ValidateSet('agent', 'ui')]
     [string[]]$Profile = @(),

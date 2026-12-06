@@ -42,6 +42,22 @@ static_resources:
                           route: {cluster: images, prefix_rewrite: "/"}
                         - match: {prefix: "/"}
                           route: {cluster: frontend}
+                access_log:
+                  - name: envoy.access_loggers.open_telemetry
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.access_loggers.open_telemetry.v3.OpenTelemetryAccessLogConfig
+                      stat_prefix: tracepilot_access
+                      log_name: tracepilot.storefront
+                      grpc_service:
+                        envoy_grpc: {cluster_name: collector_grpc}
+                      resource_attributes:
+                        values:
+                          - key: service.name
+                            value: {string_value: frontend-proxy}
+                          - key: service.namespace
+                            value: {string_value: tracepilot}
+                      body:
+                        string_value: "storefront request method=%REQ(:METHOD)% status=%RESPONSE_CODE%"
                 http_filters:
                   - name: envoy.filters.http.router
                     typed_config:

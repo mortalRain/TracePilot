@@ -9,17 +9,17 @@ import yaml
 
 
 ROOT = Path(sys.argv[1]).resolve()
-EVIDENCE = ROOT / ".verify/wp-01b-2"
+EVIDENCE = ROOT / ".verify/wp-01b-3"
 UPSTREAM = ROOT / "infra/otel-demo/upstream"
 DEMO = set("ad cart checkout currency email frontend frontend-proxy image-provider payment product-catalog quote recommendation shipping flagd astronomy-db valkey-cart otel-collector".split())
-CORE = DEMO | {"jaeger", "prometheus", "loki", "docker-socket-proxy"}
+CORE = DEMO | {"jaeger", "prometheus", "loki"}
 MODELS = {"default": CORE, "agent": CORE | {"agent-db"}, "ui": CORE | {"grafana"}, "agent_ui": CORE | {"agent-db", "grafana"}}
 PORTS = {
     "frontend-proxy": ("TRACEPILOT_DEMO_PORT", 8080), "jaeger": ("TRACEPILOT_JAEGER_PORT", 16686),
     "prometheus": ("TRACEPILOT_PROMETHEUS_PORT", 9090), "grafana": ("TRACEPILOT_GRAFANA_PORT", 3000),
 }
 NETWORKS = {
-    "docker-socket-proxy": {"docker-api"}, "otel-collector": {"default", "observability", "docker-api"},
+    "otel-collector": {"default", "observability"},
     "agent-db": {"agent-data"}, **dict.fromkeys(("jaeger", "loki", "prometheus", "grafana"), {"observability"}),
 }
 MOUNTS = {
@@ -29,10 +29,6 @@ MOUNTS = {
     "agent-db": {"/docker-entrypoint-initdb.d/001_extensions.sql": "infra/database/init/001_extensions.sql"},
     "frontend-proxy": {"/etc/tracepilot/envoy.yaml": "infra/observability/envoy.yaml"},
     "otel-collector": {"/etc/otelcol-config.yml": "infra/collector/otelcol-config.yaml"},
-    "docker-socket-proxy": {
-        "/var/run/docker.sock": "/var/run/docker.sock",
-        "/usr/local/etc/haproxy/haproxy.cfg.template": "infra/collector/docker-socket-proxy.cfg",
-    },
     "jaeger": {"/etc/jaeger/tracepilot.yaml": "infra/observability/jaeger.yaml"},
     "loki": {"/etc/loki/tracepilot.yaml": "infra/observability/loki.yaml"},
     "prometheus": {"/etc/prometheus/prometheus.yml": "infra/observability/prometheus.yml"},
@@ -97,12 +93,9 @@ def verify_service(name, spec, volumes, image, env):
         source, target = mount["source"], mount["target"]
         if mount["type"] == "bind":
             require(mount.get("read_only"), f"G03 writable bind {name}")
-            if target == "/var/run/docker.sock" and source == target:
-                binds[target] = source
-            else:
-                path = Path(source).resolve()
-                require(path.exists() and path.is_relative_to(ROOT), f"G03 unresolved bind {name}")
-                binds[target] = path.relative_to(ROOT).as_posix()
+            path = Path(source).resolve()
+            require(path.exists() and path.is_relative_to(ROOT), f"G03 unresolved bind {name}")
+            binds[target] = path.relative_to(ROOT).as_posix()
         else:
             require(mount["type"] == "volume" and source in volumes, f"G03 unnamed volume {name}")
             named[target] = source
@@ -119,13 +112,13 @@ def verify_service(name, spec, volumes, image, env):
 def verify_model(name, model, lock, env):
     services, networks, volumes = (model[key] for key in ("services", "networks", "volumes"))
     require(model["name"] == "tracepilot" and set(services) == MODELS[name], f"G02/G03 service closure {name}")
-    network_names = {"default": "demo", "observability": "observability", "docker-api": "docker-api"}
+    network_names = {"default": "demo", "observability": "observability"}
     if "agent-db" in services:
         network_names["agent-data"] = "agent-data"
     require(set(networks) == set(network_names), f"G03 networks {name}")
     for key, network in networks.items():
         require(network["name"] == "tracepilot-" + network_names[key] and not network.get("external")
-                and bool(network.get("internal")) == (key in {"docker-api", "agent-data"}), f"G03 network {key}")
+                and bool(network.get("internal")) == (key == "agent-data"), f"G03 network {key}")
     for key, volume in volumes.items():
         require(volume["name"] == "tracepilot_" + key and not volume.get("external")
                 and not volume.get("driver_opts"), f"G03 volume {key}")
@@ -135,13 +128,11 @@ def verify_model(name, model, lock, env):
         require(set(dependencies[service]) <= services.keys(), f"G02 dependencies {service}")
         caps[service] = verify_service(service, spec, volumes, lock["images"][service], env)
     require(set(dependencies["frontend-proxy"]) == {"frontend", "image-provider", "otel-collector"}, "G02 proxy dependencies")
-    collector, proxy = (services[key] for key in ("otel-collector", "docker-socket-proxy"))
-    for spec in (collector, proxy):
-        require(spec["read_only"] and spec["cap_drop"] == ["ALL"]
-                and "no-new-privileges:true" in spec["security_opt"], "G04 capability restrictions")
-    require(collector["user"] == "10001:10001" and proxy["environment"]["POST"] == "0"
-            and {k for k, v in proxy["environment"].items() if v == "1"} ==
-            {"CONTAINERS", "PING", "VERSION", "EVENTS", "DISABLE_IPV6"}, "G04 proxy or Collector policy")
+    collector = services["otel-collector"]
+    require(collector["read_only"] and collector["cap_drop"] == ["ALL"]
+            and "no-new-privileges:true" in collector["security_opt"]
+            and collector["user"] == "10001:10001"
+            and not collector.get("depends_on"), "G14-F Collector isolation")
     require(services["astronomy-db"]["environment"]["POSTGRES_PASSWORD"] == env["POSTGRES_PASSWORD"]
             and ":astronomy_password@astronomy-db/" in services["product-catalog"]["environment"]["DB_CONNECTION_STRING"]
             and collector["environment"]["POSTGRES_MONITORING_PASSWORD"] == "monitoring_password", "G05 Demo DB wiring")
@@ -166,7 +157,6 @@ def verify_components():
     routes = {
         "traces": ({"otlp"}, {"otlp_grpc/jaeger", "span_metrics"}),
         "metrics": ({"otlp", "span_metrics", "redis", "postgresql", "prometheus/ad", "http_check/frontend-proxy"}, {"otlp_http/prometheus"}),
-        "metrics/docker": ({"docker_stats"}, {"otlp_http/prometheus"}),
         "logs": ({"otlp"}, {"otlp_http/loki"}),
     }
     require(pipelines.keys() == routes.keys(), "G06 Collector signals")
@@ -184,23 +174,8 @@ def verify_components():
         exporter = collector["exporters"][key]
         require(exporter["endpoint"] == endpoint and 0 < exporter["sending_queue"]["queue_size"] <= 64,
                 f"G06 exporter {key}")
-    docker = collector["receivers"]["docker_stats"]
-    condition = 'resource.attributes["tracepilot.compose.project"]'
-    require(docker["endpoint"] == "tcp://docker-socket-proxy:2375"
-            and docker["container_labels_to_metric_labels"] == {"com.docker.compose.project": "tracepilot.compose.project"}
-            and not docker.get("env_vars_to_metric_labels")
-            and pipelines["metrics/docker"]["processors"] ==
-            ["memory_limiter", "filter/docker_project", "resource/docker", "batch"]
-            and collector["processors"]["filter/docker_project"] ==
-            {"error_mode": "propagate", "metric_conditions": [f'{condition} == nil or {condition} != "tracepilot"']},
-            "G04 project filter placement/scope")
-    acl = read("infra/collector/docker-socket-proxy.cfg")
-    require(re.findall(r"^    http-request (.*)$", acl, re.MULTILINE) == [
-        "deny unless safe_method", "allow if api_meta", "allow if api_list",
-        "allow if api_stats", "allow if api_events", "deny",
-    ] and "acl safe_method method GET HEAD" in acl
-            and "acl api_stats path_reg ^(/v[0-9]+[.][0-9]+)?/containers/[a-f0-9]{64}/(json|stats)$" in acl,
-            "G04 proxy HTTP allowlist")
+    require(not any(key.startswith("docker_stats") for key in collector["receivers"])
+            and "docker.sock" not in read("infra/collector/otelcol-config.yaml"), "G14-F Docker Stats disabled")
     envoy = yaml.safe_load(read("infra/observability/envoy.yaml"))
     resources = envoy["static_resources"]
     require("admin" not in envoy and {cluster["name"] for cluster in resources["clusters"]} ==
@@ -247,7 +222,7 @@ def verify_scenarios():
 
 def verify_git(secrets, audit_index):
     ignored = ("infra/otel-demo/.env.tracepilot", "infra/otel-demo/upstream/compose.yaml",
-               ".verify/wp-01b-2/raw.json", "infra/scenario-control/state.json", "data/test")
+               ".verify/wp-01b-3/raw.json", "infra/scenario-control/state.json", "data/test")
     for path in ignored:
         require(subprocess.run(["git", "check-ignore", "-q", "--", path], cwd=ROOT).returncode == 0, f"G09 ignored {path}")
     example = "infra/otel-demo/.env.tracepilot.example"
@@ -278,9 +253,10 @@ def main():
     require(len(set(secrets)) == 3 and all(re.fullmatch(r"[a-f0-9]{64}", value) for value in secrets),
             "G05 local credential independence")
     require(len({int(env[key]) for key, _ in PORTS.values()}) == len(PORTS), "G03 duplicate ports")
+    models = json.load(sys.stdin)
     totals, summary, memory = {}, {}, {}
     for name in MODELS:
-        model = json.loads(read(EVIDENCE / f"compose-{name}.json"))
+        model = models[name]
         caps, dependencies = verify_model(name, model, lock, env)
         totals[name] = sum(caps.values())
         memory.update(caps)
@@ -304,7 +280,7 @@ def main():
     require(json.loads(read("infra/resource-budget.json")) == budget, "G08 committed budget differs from rendered budget")
     for name in ("README.md", "docs/infrastructure.md", "docs/acceptance/WP-01B-2.md"):
         require(read(name).strip(), f"G11 empty deliverable {name}")
-    print("G01-G08, G11, G12 static checks PASS")
+    print("G15 static checks PASS. G14-F Docker Stats disabled.")
     print("G09 Git index and ignore PASS" if audit_index else "G09 ignore PASS. Index audit NOT_RUN.")
     print("Resource totals (MiB): " + json.dumps(budget["totals"]))
     print("G10 external GitHub check is separate.")

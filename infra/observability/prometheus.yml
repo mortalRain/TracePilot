@@ -9,8 +9,6 @@ otlp:
   translation_strategy: UnderscoreEscapingWithSuffixes
   promote_resource_attributes:
     - service.namespace
-    - container.name
-    - tracepilot.compose.project
 scrape_configs:
   - job_name: collector
     static_configs:
