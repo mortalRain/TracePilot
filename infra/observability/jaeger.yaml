@@ -1,0 +1,38 @@
+# Adapted from Jaeger v2.19.0 cmd/jaeger/config-badger.yaml.
+# Copyright (c) 2026 The Jaeger Authors.
+# SPDX-License-Identifier: Apache-2.0
+service:
+  extensions: [jaeger_storage, jaeger_query, healthcheckv2]
+  telemetry:
+    metrics:
+      readers:
+        - pull:
+            exporter:
+              prometheus: {host: "0.0.0.0", port: 8888}
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [jaeger_storage_exporter]
+extensions:
+  jaeger_storage:
+    backends:
+      tracepilot:
+        badger:
+          directories: {keys: /tmp/jaeger/keys, values: /tmp/jaeger/values}
+          ephemeral: false
+          ttl: {spans: 168h}
+  jaeger_query:
+    storage: {traces: tracepilot}
+  healthcheckv2:
+    use_v2: true
+    http: {endpoint: "0.0.0.0:13133"}
+receivers:
+  otlp:
+    protocols:
+      grpc: {endpoint: "0.0.0.0:4317"}
+processors:
+  batch:
+exporters:
+  jaeger_storage_exporter:
+    trace_storage: tracepilot

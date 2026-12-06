@@ -1,0 +1,43 @@
+{
+  "source": "docker compose config --format json, per active dependency closure",
+  "unit": "MiB",
+  "services": {
+    "ad": 384,
+    "agent-db": 384,
+    "astronomy-db": 256,
+    "cart": 192,
+    "checkout": 48,
+    "currency": 32,
+    "docker-socket-proxy": 64,
+    "email": 192,
+    "flagd": 96,
+    "frontend": 256,
+    "frontend-proxy": 96,
+    "grafana": 192,
+    "image-provider": 128,
+    "jaeger": 384,
+    "loki": 384,
+    "otel-collector": 384,
+    "payment": 160,
+    "product-catalog": 64,
+    "prometheus": 320,
+    "quote": 64,
+    "recommendation": 500,
+    "shipping": 48,
+    "valkey-cart": 64
+  },
+  "totals": {
+    "default": 4116,
+    "agent": 4500,
+    "ui": 4308,
+    "agent_ui": 4692,
+    "demo": 2964,
+    "future": 5140
+  },
+  "futureReservations": {
+    "agentApi": 512,
+    "runner": 128
+  },
+  "engineAvailableMiB": 5923,
+  "futureHeadroomMiB": 783
+}

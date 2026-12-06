@@ -1,0 +1,125 @@
+# Redaction rules adapted from OpenTelemetry Demo (Apache-2.0).
+# Copyright The OpenTelemetry Authors
+receivers:
+  otlp:
+    protocols:
+      grpc: {endpoint: "0.0.0.0:4317"}
+      http: {endpoint: "0.0.0.0:4318"}
+  http_check/frontend-proxy:
+    collection_interval: 15s
+    targets:
+      - endpoint: http://frontend-proxy:8080/
+  redis:
+    endpoint: valkey-cart:6379
+    collection_interval: 15s
+  postgresql:
+    endpoint: astronomy-db:5432
+    username: monitoring_user
+    password: ${env:POSTGRES_MONITORING_PASSWORD}
+    databases: [astronomy_db]
+    collection_interval: 15s
+    tls: {insecure: true}
+    metrics:
+      postgresql.deadlocks: {enabled: true}
+  prometheus/ad:
+    config:
+      scrape_configs:
+        - job_name: ad
+          scrape_interval: 15s
+          static_configs:
+            - targets: ["ad:9465"]
+  docker_stats:
+    endpoint: tcp://docker-socket-proxy:2375
+    collection_interval: 15s
+    container_labels_to_metric_labels:
+      com.docker.compose.project: tracepilot.compose.project
+    resource_attributes:
+      container.command_line: {enabled: false}
+    metrics:
+      container.cpu.utilization: {enabled: true}
+      container.memory.rss: {enabled: true}
+      container.memory.anon: {enabled: true}
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 300
+    spike_limit_mib: 60
+  filter/docker_project:
+    error_mode: propagate
+    metric_conditions:
+      - 'resource.attributes["tracepilot.compose.project"] == nil or resource.attributes["tracepilot.compose.project"] != "tracepilot"'
+  resource/docker:
+    attributes:
+      - {key: service.namespace, action: upsert, value: tracepilot}
+      - {key: service.name, action: upsert, value: docker-stats}
+  transform/redact:
+    error_mode: propagate
+    trace_statements:
+      - context: span
+        statements:
+          - 'delete_matching_keys(attributes, "(?i)(password|secret|authorization|cookie|token|card_number|card_cvv|card_pin|user[.]email|url[.]query)")'
+          - 'delete_matching_keys(resource.attributes, "(?i)(password|secret|authorization|cookie|token|email)")'
+      - context: spanevent
+        statements:
+          - 'delete_matching_keys(attributes, "(?i)(password|secret|authorization|cookie|token|card_number|card_cvv|card_pin|email|exception[.]stacktrace)")'
+          - 'replace_pattern(attributes["exception.message"], "[[:alnum:]_.+%-]+@[[:alnum:].-]+[.][a-zA-Z]{2,}", "[REDACTED]") where IsString(attributes["exception.message"])'
+    log_statements:
+      - context: log
+        statements:
+          - 'delete_matching_keys(attributes, "(?i)(password|secret|authorization|cookie|token|card_number|card_cvv|card_pin|email)")'
+          - 'delete_matching_keys(resource.attributes, "(?i)(password|secret|authorization|cookie|token|email)")'
+          - 'replace_pattern(body, "[[:alnum:]_.+%-]+@[[:alnum:].-]+[.][a-zA-Z]{2,}", "[REDACTED]") where IsString(body)'
+          - 'replace_pattern(body, "(?:[0-9][ -]?){13,19}", "[REDACTED]") where IsString(body)'
+          - 'replace_pattern(body, "(?i)(password|secret|authorization|token)[=:][^[:space:],;]+", "[REDACTED]") where IsString(body)'
+          - 'set(body, "[structured body withheld]") where body != nil and not IsString(body)'
+  batch:
+    timeout: 2s
+    send_batch_size: 512
+    send_batch_max_size: 1024
+
+connectors:
+  span_metrics:
+    namespace: traces.span.metrics
+    aggregation_cardinality_limit: 2000
+    histogram:
+      unit: s
+      explicit:
+        buckets: [5ms, 10ms, 25ms, 50ms, 100ms, 250ms, 500ms, 1s, 2s, 5s, 10s]
+
+exporters:
+  otlp_grpc/jaeger:
+    endpoint: jaeger:4317
+    tls: {insecure: true}
+    sending_queue: {queue_size: 64, num_consumers: 2}
+  otlp_http/prometheus:
+    endpoint: http://prometheus:9090/api/v1/otlp
+    sending_queue: {queue_size: 64, num_consumers: 2}
+  otlp_http/loki:
+    endpoint: http://loki:3100/otlp
+    sending_queue: {queue_size: 64, num_consumers: 2}
+
+service:
+  telemetry:
+    metrics:
+      readers:
+        - pull:
+            exporter:
+              prometheus: {host: "0.0.0.0", port: 8888}
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, transform/redact, batch]
+      exporters: [otlp_grpc/jaeger, span_metrics]
+    metrics:
+      receivers: [otlp, span_metrics, prometheus/ad, redis, postgresql, http_check/frontend-proxy]
+      processors: [memory_limiter, batch]
+      exporters: [otlp_http/prometheus]
+    metrics/docker:
+      receivers: [docker_stats]
+      processors: [memory_limiter, filter/docker_project, resource/docker, batch]
+      exporters: [otlp_http/prometheus]
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, transform/redact, batch]
+      exporters: [otlp_http/loki]

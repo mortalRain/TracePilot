@@ -1,0 +1,90 @@
+# Adapted from OpenTelemetry Demo (Apache-2.0).
+# Copyright The OpenTelemetry Authors
+static_resources:
+  listeners:
+    - address:
+        socket_address: {address: 0.0.0.0, port_value: 8080}
+      filter_chains:
+        - filters:
+            - name: envoy.filters.network.http_connection_manager
+              typed_config:
+                "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+                stat_prefix: ingress_http
+                normalize_path: true
+                merge_slashes: true
+                path_with_escaped_slashes_action: REJECT_REQUEST
+                tracing:
+                  spawn_upstream_span: true
+                  provider:
+                    name: envoy.tracers.opentelemetry
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.config.trace.v3.OpenTelemetryConfig
+                      service_name: frontend-proxy
+                      grpc_service:
+                        envoy_grpc: {cluster_name: collector_grpc}
+                route_config:
+                  name: storefront
+                  virtual_hosts:
+                    - name: storefront
+                      domains: ["*"]
+                      routes:
+                        - match:
+                            path: /otlp-http/v1/traces
+                            headers:
+                              - name: ":method"
+                                string_match: {exact: POST}
+                          route: {cluster: collector_http, prefix_rewrite: /v1/traces}
+                        - match:
+                            safe_regex:
+                              regex: '(?i)^/(otlp-http|feature[^/]*|flagservice|flagd|loadgen|telemetry|opamp|profiles|chatbot|agent|mcp|jaeger|grafana|admin)(/.*)?$'
+                          direct_response: {status: 404}
+                        - match: {prefix: /images/}
+                          route: {cluster: images, prefix_rewrite: "/"}
+                        - match: {prefix: "/"}
+                          route: {cluster: frontend}
+                http_filters:
+                  - name: envoy.filters.http.router
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+  clusters:
+    - name: frontend
+      type: STRICT_DNS
+      connect_timeout: 2s
+      load_assignment:
+        cluster_name: frontend
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address: {address: frontend, port_value: 8080}
+    - name: images
+      type: STRICT_DNS
+      connect_timeout: 2s
+      load_assignment:
+        cluster_name: images
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address: {address: image-provider, port_value: 8081}
+    - name: collector_http
+      type: STRICT_DNS
+      connect_timeout: 2s
+      load_assignment:
+        cluster_name: collector_http
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address: {address: otel-collector, port_value: 4318}
+    - name: collector_grpc
+      type: STRICT_DNS
+      connect_timeout: 2s
+      http2_protocol_options: {}
+      load_assignment:
+        cluster_name: collector_grpc
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address: {address: otel-collector, port_value: 4317}

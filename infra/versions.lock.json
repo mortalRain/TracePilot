@@ -1,0 +1,315 @@
+{
+  "upstream": {
+    "repository": "https://github.com/open-telemetry/opentelemetry-demo.git",
+    "tag": "3.1.0",
+    "commit": "dedc0178918e260823323b8d95005a8cb924b007",
+    "blobs": {
+      "compose.yaml": "bf2c484e73f11bf3629de8487e12ba04d76c5933",
+      ".env": "3b80f698a33a3a74022824634d78642915780b5a",
+      "src/flagd/demo.flagd.json": "1b8ab340b2d27b585cf1efe04b2a3e167f3da0b3",
+      "src/otel-collector/otelcol-config.yml": "0e166b99bc8c1b35a6d89343abb3d2e9e298c9da",
+      "src/postgresql/init.sql": "b635cfe07e0ba1de66b95444e2319a04faa6a8ab",
+      "src/frontend-proxy/Dockerfile": "0681315818cfd8a0cce2747b0fbf0b0c070fd481",
+      "src/frontend-proxy/envoy.tmpl.yaml": "7fbe8ac00586d6eda0d4035cd124c8d537cd4ec8",
+      "src/jaeger/config.yml": "5e8eaa3b6d68297c62d96044b25b9aabd19c44ed",
+      "otel-config.yml": "25265215106933d4b14b419c2142bc5e1da4af50",
+      "LICENSE": "261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64"
+    }
+  },
+  "images": {
+    "ad": {
+      "tag": "ghcr.io/open-telemetry/demo:3.1.0-ad",
+      "manifestDigest": "sha256:dfd7a4697116d7f961f2c6e8be1bd187f2af7555d6d4138c016097921d7c7ed0",
+      "amd64Digest": "sha256:332aaa9e44ab4f46b328ffbdcc7afb8f8a637c49d0d45948328439594ddb0d92",
+      "reference": "ghcr.io/open-telemetry/demo:3.1.0-ad@sha256:332aaa9e44ab4f46b328ffbdcc7afb8f8a637c49d0d45948328439594ddb0d92",
+      "platform": "linux/amd64",
+      "source": "docker buildx imagetools inspect (registry manifest and image config)",
+      "status": "VERIFIED",
+      "imageUser": null,
+      "imageVolumes": []
+    },
+    "cart": {
+      "tag": "ghcr.io/open-telemetry/demo:3.1.0-cart",
+      "manifestDigest": "sha256:17c881cf29af5032e47d3dbd677afb132cbde66aad6355c7c2af8a6dbfc80581",
+      "amd64Digest": "sha256:4b1ecc263cd8b0d63ce7cd6e99012d4cac73a2d39721aad812f2608d1730e846",
+      "reference": "ghcr.io/open-telemetry/demo:3.1.0-cart@sha256:4b1ecc263cd8b0d63ce7cd6e99012d4cac73a2d39721aad812f2608d1730e846",
+      "platform": "linux/amd64",
+      "source": "docker buildx imagetools inspect (registry manifest and image config)",
+      "status": "VERIFIED",
+      "imageUser": null,
+      "imageVolumes": []
+    },
+    "checkout": {
+      "tag": "ghcr.io/open-telemetry/demo:3.1.0-checkout",
+      "manifestDigest": "sha256:d4448ff541290fc57cca71d4bfd35d522959edf62a8bb55158467583f9fad4e2",
+      "amd64Digest": "sha256:5835cc2c382533bc5532c4958f9fbbc93ae38a4090dd66d7ddafdf00a5b359be",
+      "reference": "ghcr.io/open-telemetry/demo:3.1.0-checkout@sha256:5835cc2c382533bc5532c4958f9fbbc93ae38a4090dd66d7ddafdf00a5b359be",
+      "platform": "linux/amd64",
+      "source": "docker buildx imagetools inspect (registry manifest and image config)",
+      "status": "VERIFIED",
+      "imageUser": "65532",
+      "imageVolumes": []
+    },
+    "currency": {
+      "tag": "ghcr.io/open-telemetry/demo:3.1.0-currency",
+      "manifestDigest": "sha256:ba65e72d5841f909e0ee09498572092923f59e249ae4bf084ab63a82b33811c1",
+      "amd64Digest": "sha256:6bfc08ad09cca353e211ef478b150ebd9c9d360385fe86f4c432a816692eb8ce",
+      "reference": "ghcr.io/open-telemetry/demo:3.1.0-currency@sha256:6bfc08ad09cca353e211ef478b150ebd9c9d360385fe86f4c432a816692eb8ce",
+      "platform": "linux/amd64",
+      "source": "docker buildx imagetools inspect (registry manifest and image config)",
+      "status": "VERIFIED",
+      "imageUser": null,
+      "imageVolumes": []
+    },
+    "email": {
+      "tag": "ghcr.io/open-telemetry/demo:3.1.0-email",
+      "manifestDigest": "sha256:bd7754c1e0986f892b86ed6ab9067a372640d342ff8eee2074bedb61c649ce71",
+      "amd64Digest": "sha256:c69d721733f5c99fb259b5739cb71639a1a308903f58f42bfeea25820eb14fab",
+      "reference": "ghcr.io/open-telemetry/demo:3.1.0-email@sha256:c69d721733f5c99fb259b5739cb71639a1a308903f58f42bfeea25820eb14fab",
+      "platform": "linux/amd64",
+      "source": "docker buildx imagetools inspect (registry manifest and image config)",
+      "status": "VERIFIED",
+      "imageUser": null,
+      "imageVolumes": []
+    },
+    "frontend": {
+      "tag": "ghcr.io/open-telemetry/demo:3.1.0-frontend",
+      "manifestDigest": "sha256:28358db4620686eda30dfabfc770b9ff0db73819ebac0895064271b446110289",
+      "amd64Digest": "sha256:71b72225519231dc29a31869bf01048ce03520706faca2e16e5e04e714e51bfd",
+      "reference": "ghcr.io/open-telemetry/demo:3.1.0-frontend@sha256:71b72225519231dc29a31869bf01048ce03520706faca2e16e5e04e714e51bfd",
+      "platform": "linux/amd64",
+      "source": "docker buildx imagetools inspect (registry manifest and image config)",
+      "status": "VERIFIED",
+      "imageUser": "65532",
+      "imageVolumes": []
+    },
+    "frontend-proxy": {
+      "tag": "ghcr.io/open-telemetry/demo:3.1.0-frontend-proxy",
+      "manifestDigest": "sha256:fd4da88bfeaadd9437a4ee00f708e129a9eedb9c48874cea8e94b034983280a1",
+      "amd64Digest": "sha256:42adc05d23f4b71caf54302b371c6405786847827119f484061437b42993756e",
+      "reference": "ghcr.io/open-telemetry/demo:3.1.0-frontend-proxy@sha256:42adc05d23f4b71caf54302b371c6405786847827119f484061437b42993756e",
+      "platform": "linux/amd64",
+      "source": "docker buildx imagetools inspect (registry manifest and image config)",
+      "status": "VERIFIED",
+      "imageUser": "envoy",
+      "imageVolumes": []
+    },
+    "image-provider": {
+      "tag": "ghcr.io/open-telemetry/demo:3.1.0-image-provider",
+      "manifestDigest": "sha256:46d1a7e95109c0064122ca0bfb49cd05191fb90a6264b6be508e0d98f2c963f1",
+      "amd64Digest": "sha256:2355642abcf7e3df3d6606ffa6dd8b54fe3aa89747dcf0ac86206bb49d047e9e",
+      "reference": "ghcr.io/open-telemetry/demo:3.1.0-image-provider@sha256:2355642abcf7e3df3d6606ffa6dd8b54fe3aa89747dcf0ac86206bb49d047e9e",
+      "platform": "linux/amd64",
+      "source": "docker buildx imagetools inspect (registry manifest and image config)",
+      "status": "VERIFIED",
+      "imageUser": "101",
+      "imageVolumes": []
+    },
+    "payment": {
+      "tag": "ghcr.io/open-telemetry/demo:3.1.0-payment",
+      "manifestDigest": "sha256:10d6bd20d8a00abe7705d553ab23a4f35e29b2816ab021049e63e89d07cc9192",
+      "amd64Digest": "sha256:3f9e0b47920817c98f950a02f7deedd4b32917e9bc5dd82bd49b2b6b2dba7751",
+      "reference": "ghcr.io/open-telemetry/demo:3.1.0-payment@sha256:3f9e0b47920817c98f950a02f7deedd4b32917e9bc5dd82bd49b2b6b2dba7751",
+      "platform": "linux/amd64",
+      "source": "docker buildx imagetools inspect (registry manifest and image config)",
+      "status": "VERIFIED",
+      "imageUser": "65532",
+      "imageVolumes": []
+    },
+    "product-catalog": {
+      "tag": "ghcr.io/open-telemetry/demo:3.1.0-product-catalog",
+      "manifestDigest": "sha256:7578cbf65fa4f0fc68e077e4f299ecccaa31d9778d407e41ab5973d247fd4b8e",
+      "amd64Digest": "sha256:ab877a13a0496a616b0dfe5bd5979c0afcb297d85811be7264e1c0b950f608d2",
+      "reference": "ghcr.io/open-telemetry/demo:3.1.0-product-catalog@sha256:ab877a13a0496a616b0dfe5bd5979c0afcb297d85811be7264e1c0b950f608d2",
+      "platform": "linux/amd64",
+      "source": "docker buildx imagetools inspect (registry manifest and image config)",
+      "status": "VERIFIED",
+      "imageUser": "65532",
+      "imageVolumes": []
+    },
+    "quote": {
+      "tag": "ghcr.io/open-telemetry/demo:3.1.0-quote",
+      "manifestDigest": "sha256:e0b1ab3784fdbf0112521d3c5c733643f1cefa4eef5f592f845977465400181e",
+      "amd64Digest": "sha256:b6ab106c25defd5072bcad7d22cdb7895bc7cf5a8fd9dd9f2c5c94d65b6bf5b5",
+      "reference": "ghcr.io/open-telemetry/demo:3.1.0-quote@sha256:b6ab106c25defd5072bcad7d22cdb7895bc7cf5a8fd9dd9f2c5c94d65b6bf5b5",
+      "platform": "linux/amd64",
+      "source": "docker buildx imagetools inspect (registry manifest and image config)",
+      "status": "VERIFIED",
+      "imageUser": "www-data",
+      "imageVolumes": []
+    },
+    "recommendation": {
+      "tag": "ghcr.io/open-telemetry/demo:3.1.0-recommendation",
+      "manifestDigest": "sha256:9dd7d7c320d2794a87c78cf534892519dace661a9022eb2cad5de1b75d994c18",
+      "amd64Digest": "sha256:011271d30c9c50af5cd74f48ac76a9b621b85c546ce79973e7120e6dae7e5f1c",
+      "reference": "ghcr.io/open-telemetry/demo:3.1.0-recommendation@sha256:011271d30c9c50af5cd74f48ac76a9b621b85c546ce79973e7120e6dae7e5f1c",
+      "platform": "linux/amd64",
+      "source": "docker buildx imagetools inspect (registry manifest and image config)",
+      "status": "VERIFIED",
+      "imageUser": null,
+      "imageVolumes": []
+    },
+    "shipping": {
+      "tag": "ghcr.io/open-telemetry/demo:3.1.0-shipping",
+      "manifestDigest": "sha256:7130dba0e77e90575b3f04fa8be39182cffe05f39df586a6620e9d221ee31e77",
+      "amd64Digest": "sha256:9ac833f24c4976202be61308d7d53038882c13b793029a8fd59d39bb9fadd674",
+      "reference": "ghcr.io/open-telemetry/demo:3.1.0-shipping@sha256:9ac833f24c4976202be61308d7d53038882c13b793029a8fd59d39bb9fadd674",
+      "platform": "linux/amd64",
+      "source": "docker buildx imagetools inspect (registry manifest and image config)",
+      "status": "VERIFIED",
+      "imageUser": "65532",
+      "imageVolumes": []
+    },
+    "load-generator": {
+      "tag": "ghcr.io/open-telemetry/demo:3.1.0-load-generator",
+      "manifestDigest": "sha256:b130d6cee6cb36a2799787a553168811e3ccc5408fe5dad0bc4b4d8302c7a63c",
+      "amd64Digest": "sha256:1bbf166d93104465fc8286e7bde9b9e6acbcb2e26f0dd3751758432ed82f3df5",
+      "reference": "ghcr.io/open-telemetry/demo:3.1.0-load-generator@sha256:1bbf166d93104465fc8286e7bde9b9e6acbcb2e26f0dd3751758432ed82f3df5",
+      "platform": "linux/amd64",
+      "source": "docker buildx imagetools inspect (registry manifest and image config)",
+      "status": "VERIFIED",
+      "imageUser": null,
+      "imageVolumes": []
+    },
+    "flagd-ui": {
+      "tag": "ghcr.io/open-telemetry/demo:3.1.0-flagd-ui",
+      "manifestDigest": "sha256:97a3d37e709f80e2018cdc0d45ea12d5b59092693e0e003d65089da966107062",
+      "amd64Digest": "sha256:60695b26795bc450cbeb9ed653814736657983e31d3697c1c6cfc4a11c0bd67f",
+      "reference": "ghcr.io/open-telemetry/demo:3.1.0-flagd-ui@sha256:60695b26795bc450cbeb9ed653814736657983e31d3697c1c6cfc4a11c0bd67f",
+      "platform": "linux/amd64",
+      "source": "docker buildx imagetools inspect (registry manifest and image config)",
+      "status": "VERIFIED",
+      "imageUser": null,
+      "imageVolumes": []
+    },
+    "telemetry-docs": {
+      "tag": "ghcr.io/open-telemetry/demo:3.1.0-telemetry-docs",
+      "manifestDigest": "sha256:3f257a843222df2462d903fd57b12af5f31dc99a0f174b45136a4f3ba5c71203",
+      "amd64Digest": "sha256:60959c316aa7264109ebe6a68c7da51b294a81819e001b66edbd2b631f8ef822",
+      "reference": "ghcr.io/open-telemetry/demo:3.1.0-telemetry-docs@sha256:60959c316aa7264109ebe6a68c7da51b294a81819e001b66edbd2b631f8ef822",
+      "platform": "linux/amd64",
+      "source": "docker buildx imagetools inspect (registry manifest and image config)",
+      "status": "VERIFIED",
+      "imageUser": "101",
+      "imageVolumes": []
+    },
+    "otel-collector": {
+      "tag": "ghcr.io/open-telemetry/opentelemetry-collector-releases/opentelemetry-collector-contrib:0.159.0",
+      "manifestDigest": "sha256:1f2c54a30e713fac6b3ae77a1ec84010c2007e29ced8ec666214fc2f6739c1cc",
+      "amd64Digest": "sha256:4f4276c07cee9055f2ab630a86330243f85e208c388ee697bea2a44dab896c3f",
+      "reference": "ghcr.io/open-telemetry/opentelemetry-collector-releases/opentelemetry-collector-contrib:0.159.0@sha256:4f4276c07cee9055f2ab630a86330243f85e208c388ee697bea2a44dab896c3f",
+      "platform": "linux/amd64",
+      "source": "docker buildx imagetools inspect (registry manifest and image config)",
+      "status": "VERIFIED",
+      "imageUser": "10001:10001",
+      "imageVolumes": []
+    },
+    "jaeger": {
+      "tag": "quay.io/jaegertracing/jaeger:2.19.0",
+      "manifestDigest": "sha256:ede4864215be4cd85bd8c3129a2fea6c5713c5653c7282c429dba123014bc68b",
+      "amd64Digest": "sha256:ad8ea2c1d91fa1a788641717b96a50aed9ba12a10cf937685fd07095c81246fa",
+      "reference": "quay.io/jaegertracing/jaeger:2.19.0@sha256:ad8ea2c1d91fa1a788641717b96a50aed9ba12a10cf937685fd07095c81246fa",
+      "platform": "linux/amd64",
+      "source": "docker buildx imagetools inspect (registry manifest and image config)",
+      "status": "VERIFIED",
+      "imageUser": "10001",
+      "imageVolumes": [
+        "/tmp"
+      ]
+    },
+    "prometheus": {
+      "tag": "quay.io/prometheus/prometheus:v3.13.1",
+      "manifestDigest": "sha256:3c42b892cf723fa54d2f262c37a0e1f80aa8c8ddb1da7b9b0df9455a35a7f893",
+      "amd64Digest": "sha256:bd2dcadfb0d1096e2a4c21817ac7af918e2f19ff628e4bf25fd67a924c13dd80",
+      "reference": "quay.io/prometheus/prometheus:v3.13.1@sha256:bd2dcadfb0d1096e2a4c21817ac7af918e2f19ff628e4bf25fd67a924c13dd80",
+      "platform": "linux/amd64",
+      "source": "docker buildx imagetools inspect (registry manifest and image config)",
+      "status": "VERIFIED",
+      "imageUser": "nobody",
+      "imageVolumes": [
+        "/prometheus"
+      ]
+    },
+    "loki": {
+      "tag": "grafana/loki:3.7.8",
+      "manifestDigest": "sha256:1107dd5274e0ada47e42472b7a7e71f3b2a2fe878878108f3e2f9e51528f0193",
+      "amd64Digest": "sha256:81a6802ec4bd1b88c564494f06376889ed022998a188826190d26d2754ac2aae",
+      "reference": "grafana/loki:3.7.8@sha256:81a6802ec4bd1b88c564494f06376889ed022998a188826190d26d2754ac2aae",
+      "platform": "linux/amd64",
+      "source": "docker buildx imagetools inspect (registry manifest and image config)",
+      "status": "VERIFIED",
+      "imageUser": "10001",
+      "imageVolumes": []
+    },
+    "astronomy-db": {
+      "tag": "postgres:18.4",
+      "manifestDigest": "sha256:a02db8cac496f15b094798a38254f14d6e00741f709360e5e00bb6668ea31636",
+      "amd64Digest": "sha256:4cc13dede823cab4e05290c7fb3350fb4e599ecabd9b07e6706b5d5e8f5bc929",
+      "reference": "postgres:18.4@sha256:4cc13dede823cab4e05290c7fb3350fb4e599ecabd9b07e6706b5d5e8f5bc929",
+      "platform": "linux/amd64",
+      "source": "docker buildx imagetools inspect (registry manifest and image config)",
+      "status": "VERIFIED",
+      "imageUser": null,
+      "imageVolumes": [
+        "/var/lib/postgresql"
+      ]
+    },
+    "valkey-cart": {
+      "tag": "ghcr.io/valkey-io/valkey:9.0.4-alpine3.23",
+      "manifestDigest": "sha256:107b203169a20ef7c87548c157f4e4a833dbbbd20fefd3a26740b7f98ac80216",
+      "amd64Digest": "sha256:b559f9babc64e52c9eefc8734e392707cebf4264be7acf5f7b69ba484e053367",
+      "reference": "ghcr.io/valkey-io/valkey:9.0.4-alpine3.23@sha256:b559f9babc64e52c9eefc8734e392707cebf4264be7acf5f7b69ba484e053367",
+      "platform": "linux/amd64",
+      "source": "docker buildx imagetools inspect (registry manifest and image config)",
+      "status": "VERIFIED",
+      "imageUser": null,
+      "imageVolumes": []
+    },
+    "flagd": {
+      "tag": "ghcr.io/open-feature/flagd:v0.16.0",
+      "manifestDigest": "sha256:32234e63c1d0634883aabd31cbd46802934aaaef0153dfd653b5d1017940bb4e",
+      "amd64Digest": "sha256:128e5f6a0d34dc3224c762167997db767b034c0bd660db15a42fc487b5df0541",
+      "reference": "ghcr.io/open-feature/flagd:v0.16.0@sha256:128e5f6a0d34dc3224c762167997db767b034c0bd660db15a42fc487b5df0541",
+      "platform": "linux/amd64",
+      "source": "docker buildx imagetools inspect (registry manifest and image config)",
+      "status": "VERIFIED",
+      "imageUser": "65532:65532",
+      "imageVolumes": []
+    },
+    "agent-db": {
+      "tag": "pgvector/pgvector:0.8.7-pg17-bookworm",
+      "manifestDigest": "sha256:b513c48566e4777cd3370451400000c78eda6a08131d68f4c31d4a76f27bd8fd",
+      "amd64Digest": "sha256:0a547a6067fdea4eec4cfb0887c4ddae2e91b1932cecc071541c14ee318312ce",
+      "reference": "pgvector/pgvector:0.8.7-pg17-bookworm@sha256:0a547a6067fdea4eec4cfb0887c4ddae2e91b1932cecc071541c14ee318312ce",
+      "platform": "linux/amd64",
+      "source": "docker buildx imagetools inspect (registry manifest and image config)",
+      "status": "VERIFIED",
+      "imageUser": null,
+      "imageVolumes": [
+        "/var/lib/postgresql/data"
+      ]
+    },
+    "grafana": {
+      "tag": "grafana/grafana:13.1.0",
+      "manifestDigest": "sha256:121a7a9ece6dc10b969f1f96eed64b4f07dfac0d0b8abc070f7cb83bbde86f63",
+      "amd64Digest": "sha256:6ea068891652aa6a65ca9065c26b89de939653803c836426970305c11fd00534",
+      "reference": "grafana/grafana:13.1.0@sha256:6ea068891652aa6a65ca9065c26b89de939653803c836426970305c11fd00534",
+      "platform": "linux/amd64",
+      "source": "docker buildx imagetools inspect (registry manifest and image config)",
+      "status": "VERIFIED",
+      "imageUser": "472",
+      "imageVolumes": []
+    },
+    "docker-socket-proxy": {
+      "tag": "ghcr.io/tecnativa/docker-socket-proxy:3.4",
+      "manifestDigest": "sha256:176254e4ac5b6d95baa498748b832b7473708154724c5208fbb788efa38a5c28",
+      "amd64Digest": "sha256:01176edb596f186be864c39e8455f42851a45371550bed17a915e349529e70eb",
+      "reference": "ghcr.io/tecnativa/docker-socket-proxy:3.4@sha256:01176edb596f186be864c39e8455f42851a45371550bed17a915e349529e70eb",
+      "platform": "linux/amd64",
+      "source": "docker buildx imagetools inspect (registry manifest and image config)",
+      "status": "VERIFIED",
+      "imageUser": "root",
+      "imageVolumes": []
+    }
+  }
+}

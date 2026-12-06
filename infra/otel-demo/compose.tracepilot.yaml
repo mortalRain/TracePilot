@@ -1,0 +1,541 @@
+name: tracepilot
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "5m"
+    max-file: "2"
+
+services:
+  ad:
+    image: ghcr.io/open-telemetry/demo:3.1.0-ad@sha256:332aaa9e44ab4f46b328ffbdcc7afb8f8a637c49d0d45948328439594ddb0d92
+    platform: linux/amd64
+    container_name: tracepilot-ad
+    restart: unless-stopped
+    logging: *logging
+    deploy:
+      resources:
+        limits:
+          memory: 384m
+          cpus: "2"
+          pids: 256
+    build: !reset null
+    ports: !reset []
+    environment:
+      _JAVA_OPTIONS: '-XX:MaxRAMPercentage=55.0'
+
+  cart:
+    image: ghcr.io/open-telemetry/demo:3.1.0-cart@sha256:4b1ecc263cd8b0d63ce7cd6e99012d4cac73a2d39721aad812f2608d1730e846
+    platform: linux/amd64
+    container_name: tracepilot-cart
+    restart: unless-stopped
+    logging: *logging
+    deploy:
+      resources:
+        limits:
+          memory: 192m
+          cpus: "1"
+          pids: 128
+    build: !reset null
+    ports: !reset []
+
+  checkout:
+    image: ghcr.io/open-telemetry/demo:3.1.0-checkout@sha256:5835cc2c382533bc5532c4958f9fbbc93ae38a4090dd66d7ddafdf00a5b359be
+    platform: linux/amd64
+    container_name: tracepilot-checkout
+    restart: unless-stopped
+    logging: *logging
+    deploy:
+      resources:
+        limits:
+          memory: 48m
+          cpus: "1"
+          pids: 128
+    build: !reset null
+    ports: !reset []
+
+  currency:
+    image: ghcr.io/open-telemetry/demo:3.1.0-currency@sha256:6bfc08ad09cca353e211ef478b150ebd9c9d360385fe86f4c432a816692eb8ce
+    platform: linux/amd64
+    container_name: tracepilot-currency
+    restart: unless-stopped
+    logging: *logging
+    deploy:
+      resources:
+        limits:
+          memory: 32m
+          cpus: "1"
+          pids: 128
+    build: !reset null
+    ports: !reset []
+
+  email:
+    image: ghcr.io/open-telemetry/demo:3.1.0-email@sha256:c69d721733f5c99fb259b5739cb71639a1a308903f58f42bfeea25820eb14fab
+    platform: linux/amd64
+    container_name: tracepilot-email
+    restart: unless-stopped
+    logging: *logging
+    deploy:
+      resources:
+        limits:
+          memory: 192m
+          cpus: "1"
+          pids: 128
+    build: !reset null
+    ports: !reset []
+
+  frontend:
+    image: ghcr.io/open-telemetry/demo:3.1.0-frontend@sha256:71b72225519231dc29a31869bf01048ce03520706faca2e16e5e04e714e51bfd
+    platform: linux/amd64
+    container_name: tracepilot-frontend
+    restart: unless-stopped
+    logging: *logging
+    deploy:
+      resources:
+        limits:
+          memory: 256m
+          cpus: "1"
+          pids: 256
+    build: !reset null
+    ports: !reset []
+
+  frontend-proxy:
+    image: ghcr.io/open-telemetry/demo:3.1.0-frontend-proxy@sha256:42adc05d23f4b71caf54302b371c6405786847827119f484061437b42993756e
+    platform: linux/amd64
+    container_name: tracepilot-frontend-proxy
+    restart: unless-stopped
+    logging: *logging
+    deploy:
+      resources:
+        limits:
+          memory: 96m
+          cpus: "1"
+          pids: 128
+    build: !reset null
+    ports: !override ["127.0.0.1:${TRACEPILOT_DEMO_PORT:?set Demo port}:8080"]
+    entrypoint: !override ["envoy", "-c", "/etc/tracepilot/envoy.yaml"]
+    command: !reset []
+    depends_on: !override
+      frontend:
+        condition: service_healthy
+      image-provider:
+        condition: service_started
+      otel-collector:
+        condition: service_started
+    environment: !override
+      OTEL_RESOURCE_ATTRIBUTES: ${OTEL_RESOURCE_ATTRIBUTES}
+    volumes:
+      - ../../observability/envoy.yaml:/etc/tracepilot/envoy.yaml:ro
+
+  image-provider:
+    image: ghcr.io/open-telemetry/demo:3.1.0-image-provider@sha256:2355642abcf7e3df3d6606ffa6dd8b54fe3aa89747dcf0ac86206bb49d047e9e
+    platform: linux/amd64
+    container_name: tracepilot-image-provider
+    restart: unless-stopped
+    logging: *logging
+    deploy:
+      resources:
+        limits:
+          memory: 128m
+          cpus: "1"
+          pids: 128
+    build: !reset null
+    ports: !reset []
+
+  payment:
+    image: ghcr.io/open-telemetry/demo:3.1.0-payment@sha256:3f9e0b47920817c98f950a02f7deedd4b32917e9bc5dd82bd49b2b6b2dba7751
+    platform: linux/amd64
+    container_name: tracepilot-payment
+    restart: unless-stopped
+    logging: *logging
+    deploy:
+      resources:
+        limits:
+          memory: 160m
+          cpus: "1"
+          pids: 128
+    build: !reset null
+    ports: !reset []
+
+  product-catalog:
+    image: ghcr.io/open-telemetry/demo:3.1.0-product-catalog@sha256:ab877a13a0496a616b0dfe5bd5979c0afcb297d85811be7264e1c0b950f608d2
+    platform: linux/amd64
+    container_name: tracepilot-product-catalog
+    restart: unless-stopped
+    logging: *logging
+    deploy:
+      resources:
+        limits:
+          memory: 64m
+          cpus: "1"
+          pids: 128
+    build: !reset null
+    ports: !reset []
+    volumes: !override
+      - ./otel-config.yml:/otel-config.yml:ro
+
+  quote:
+    image: ghcr.io/open-telemetry/demo:3.1.0-quote@sha256:b6ab106c25defd5072bcad7d22cdb7895bc7cf5a8fd9dd9f2c5c94d65b6bf5b5
+    platform: linux/amd64
+    container_name: tracepilot-quote
+    restart: unless-stopped
+    logging: *logging
+    deploy:
+      resources:
+        limits:
+          memory: 64m
+          cpus: "1"
+          pids: 128
+    build: !reset null
+    ports: !reset []
+
+  recommendation:
+    image: ghcr.io/open-telemetry/demo:3.1.0-recommendation@sha256:011271d30c9c50af5cd74f48ac76a9b621b85c546ce79973e7120e6dae7e5f1c
+    platform: linux/amd64
+    container_name: tracepilot-recommendation
+    restart: unless-stopped
+    logging: *logging
+    deploy:
+      resources:
+        limits:
+          memory: 500m
+          cpus: "1"
+          pids: 256
+    build: !reset null
+    ports: !reset []
+
+  shipping:
+    image: ghcr.io/open-telemetry/demo:3.1.0-shipping@sha256:9ac833f24c4976202be61308d7d53038882c13b793029a8fd59d39bb9fadd674
+    platform: linux/amd64
+    container_name: tracepilot-shipping
+    restart: unless-stopped
+    logging: *logging
+    deploy:
+      resources:
+        limits:
+          memory: 48m
+          cpus: "1"
+          pids: 128
+    build: !reset null
+    ports: !reset []
+
+  flagd:
+    image: ghcr.io/open-feature/flagd:v0.16.0@sha256:128e5f6a0d34dc3224c762167997db767b034c0bd660db15a42fc487b5df0541
+    platform: linux/amd64
+    container_name: tracepilot-flagd
+    restart: unless-stopped
+    logging: *logging
+    deploy:
+      resources:
+        limits:
+          memory: 96m
+          cpus: "1"
+          pids: 128
+    build: !reset null
+    ports: !reset []
+    volumes: !override
+      - ./src/flagd:/etc/flagd:ro
+
+  astronomy-db:
+    image: postgres:18.4@sha256:4cc13dede823cab4e05290c7fb3350fb4e599ecabd9b07e6706b5d5e8f5bc929
+    platform: linux/amd64
+    container_name: tracepilot-astronomy-db
+    restart: unless-stopped
+    logging: *logging
+    deploy:
+      resources:
+        limits:
+          memory: 256m
+          cpus: "1"
+          pids: 128
+    build: !reset null
+    ports: !reset []
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?generate the Demo DB password}
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, astronomy_user, -d, astronomy_db]
+    volumes: !override
+      - demo_pg:/var/lib/postgresql
+      - ./src/postgresql/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+
+  valkey-cart:
+    image: ghcr.io/valkey-io/valkey:9.0.4-alpine3.23@sha256:b559f9babc64e52c9eefc8734e392707cebf4264be7acf5f7b69ba484e053367
+    platform: linux/amd64
+    container_name: tracepilot-valkey-cart
+    restart: unless-stopped
+    logging: *logging
+    deploy:
+      resources:
+        limits:
+          memory: 64m
+          cpus: "1"
+          pids: 128
+    build: !reset null
+    ports: !reset []
+    volumes:
+      - valkey:/data
+
+  otel-collector:
+    image: ghcr.io/open-telemetry/opentelemetry-collector-releases/opentelemetry-collector-contrib:0.159.0@sha256:4f4276c07cee9055f2ab630a86330243f85e208c388ee697bea2a44dab896c3f
+    platform: linux/amd64
+    container_name: tracepilot-otel-collector
+    restart: unless-stopped
+    logging: *logging
+    deploy:
+      resources:
+        limits:
+          memory: 384m
+          cpus: "1.5"
+          pids: 256
+    build: !reset null
+    ports: !reset []
+    user: "10001:10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    command: !override ["--config=/etc/otelcol-config.yml"]
+    environment: !override
+      GOMEMLIMIT: 240MiB
+      POSTGRES_MONITORING_PASSWORD: ${POSTGRES_MONITORING_PASSWORD}
+    networks: [default, observability, docker-api]
+    depends_on:
+      docker-socket-proxy:
+        condition: service_started
+    volumes: !override
+      - ../../collector/otelcol-config.yaml:/etc/otelcol-config.yml:ro
+
+  jaeger:
+    image: quay.io/jaegertracing/jaeger:2.19.0@sha256:ad8ea2c1d91fa1a788641717b96a50aed9ba12a10cf937685fd07095c81246fa
+    platform: linux/amd64
+    container_name: tracepilot-jaeger
+    restart: unless-stopped
+    logging: *logging
+    deploy:
+      resources:
+        limits:
+          memory: 384m
+          cpus: "1.5"
+          pids: 256
+    networks: [observability]
+    ports: ["127.0.0.1:${TRACEPILOT_JAEGER_PORT:?set Jaeger port}:16686"]
+    command: ["--config=/etc/jaeger/tracepilot.yaml"]
+    volumes:
+      - ../../observability/jaeger.yaml:/etc/jaeger/tracepilot.yaml:ro
+      - jaeger:/tmp
+
+  prometheus:
+    image: quay.io/prometheus/prometheus:v3.13.1@sha256:bd2dcadfb0d1096e2a4c21817ac7af918e2f19ff628e4bf25fd67a924c13dd80
+    platform: linux/amd64
+    container_name: tracepilot-prometheus
+    restart: unless-stopped
+    logging: *logging
+    deploy:
+      resources:
+        limits:
+          memory: 320m
+          cpus: "1.5"
+          pids: 128
+    networks: [observability]
+    ports: ["127.0.0.1:${TRACEPILOT_PROMETHEUS_PORT:?set Prometheus port}:9090"]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --web.enable-otlp-receiver
+    volumes:
+      - ../../observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus:/prometheus
+
+  loki:
+    image: grafana/loki:3.7.8@sha256:81a6802ec4bd1b88c564494f06376889ed022998a188826190d26d2754ac2aae
+    platform: linux/amd64
+    container_name: tracepilot-loki
+    restart: unless-stopped
+    logging: *logging
+    deploy:
+      resources:
+        limits:
+          memory: 384m
+          cpus: "1.5"
+          pids: 128
+    networks: [observability]
+    command: ["-config.file=/etc/loki/tracepilot.yaml"]
+    volumes:
+      - ../../observability/loki.yaml:/etc/loki/tracepilot.yaml:ro
+      - loki:/loki
+
+  docker-socket-proxy:
+    image: ghcr.io/tecnativa/docker-socket-proxy:3.4@sha256:01176edb596f186be864c39e8455f42851a45371550bed17a915e349529e70eb
+    platform: linux/amd64
+    container_name: tracepilot-docker-socket-proxy
+    restart: unless-stopped
+    logging: *logging
+    deploy:
+      resources:
+        limits:
+          memory: 64m
+          cpus: "1"
+          pids: 128
+    networks: [docker-api]
+    user: "0:0"
+    read_only: true
+    tmpfs: ["/tmp:mode=1777"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      DISABLE_IPV6: "1"
+      CONTAINERS: "1"
+      PING: "1"
+      VERSION: "1"
+      EVENTS: "1"
+      INFO: "0"
+      POST: "0"
+      AUTH: "0"
+      SECRETS: "0"
+      EXEC: "0"
+      BUILD: "0"
+      IMAGES: "0"
+      VOLUMES: "0"
+      NETWORKS: "0"
+      SYSTEM: "0"
+      ALLOW_START: "0"
+      ALLOW_STOP: "0"
+      ALLOW_RESTARTS: "0"
+      ALLOW_PAUSE: "0"
+      ALLOW_UNPAUSE: "0"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ../../collector/docker-socket-proxy.cfg:/usr/local/etc/haproxy/haproxy.cfg.template:ro
+
+  agent-db:
+    image: pgvector/pgvector:0.8.7-pg17-bookworm@sha256:0a547a6067fdea4eec4cfb0887c4ddae2e91b1932cecc071541c14ee318312ce
+    platform: linux/amd64
+    container_name: tracepilot-agent-db
+    restart: unless-stopped
+    logging: *logging
+    deploy:
+      resources:
+        limits:
+          memory: 384m
+          cpus: "1"
+          pids: 128
+    profiles: [agent]
+    networks: [agent-data]
+    shm_size: 64m
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: tracepilot
+      POSTGRES_PASSWORD: ${TRACEPILOT_DB_PASSWORD:?generate the Agent DB password}
+    command: [postgres, -c, shared_buffers=96MB, -c, max_connections=30, -c, work_mem=4MB, -c, maintenance_work_mem=32MB]
+    healthcheck:
+      test: [CMD, pg_isready, -U, postgres, -d, tracepilot]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    volumes:
+      - agent_pg:/var/lib/postgresql/data
+      - ../../database/init/001_extensions.sql:/docker-entrypoint-initdb.d/001_extensions.sql:ro
+
+  grafana:
+    image: grafana/grafana:13.1.0@sha256:6ea068891652aa6a65ca9065c26b89de939653803c836426970305c11fd00534
+    platform: linux/amd64
+    container_name: tracepilot-grafana
+    restart: unless-stopped
+    logging: *logging
+    deploy:
+      resources:
+        limits:
+          memory: 192m
+          cpus: "1"
+          pids: 128
+    profiles: [ui]
+    networks: [observability]
+    ports: ["127.0.0.1:${TRACEPILOT_GRAFANA_PORT:?set Grafana port}:3000"]
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?generate the Grafana password}
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    volumes:
+      - grafana:/var/lib/grafana
+      - ../../observability/grafana/provisioning/datasources/datasources.yaml:/etc/grafana/provisioning/datasources/tracepilot.yaml:ro
+
+  load-generator:
+    image: ghcr.io/open-telemetry/demo:3.1.0-load-generator@sha256:1bbf166d93104465fc8286e7bde9b9e6acbcb2e26f0dd3751758432ed82f3df5
+    platform: linux/amd64
+    container_name: tracepilot-load-generator
+    restart: "no"
+    logging: *logging
+    deploy:
+      resources:
+        limits:
+          memory: 120m
+          cpus: "1"
+          pids: 128
+    build: !reset null
+    ports: !reset []
+    profiles: [retired-upstream]
+    environment:
+      LOCUST_AUTOSTART: "false"
+      LOCUST_BROWSER_USER_WEIGHT: "0"
+
+  flagd-ui:
+    image: ghcr.io/open-telemetry/demo:3.1.0-flagd-ui@sha256:60695b26795bc450cbeb9ed653814736657983e31d3697c1c6cfc4a11c0bd67f
+    platform: linux/amd64
+    container_name: tracepilot-flagd-ui
+    restart: "no"
+    logging: *logging
+    deploy:
+      resources:
+        limits:
+          memory: 200m
+          cpus: "1"
+          pids: 128
+    build: !reset null
+    ports: !reset []
+    profiles: [retired-upstream]
+    environment: !reset {}
+    volumes: !reset []
+
+  telemetry-docs:
+    image: ghcr.io/open-telemetry/demo:3.1.0-telemetry-docs@sha256:60959c316aa7264109ebe6a68c7da51b294a81819e001b66edbd2b631f8ef822
+    platform: linux/amd64
+    container_name: tracepilot-telemetry-docs
+    restart: "no"
+    logging: *logging
+    deploy:
+      resources:
+        limits:
+          memory: 100m
+          cpus: "1"
+          pids: 128
+    build: !reset null
+    ports: !reset []
+    profiles: [retired-upstream]
+
+networks:
+  default:
+    name: tracepilot-demo
+  observability:
+    name: tracepilot-observability
+  docker-api:
+    name: tracepilot-docker-api
+    internal: true
+  agent-data:
+    name: tracepilot-agent-data
+    internal: true
+
+volumes:
+  demo_pg:
+    name: tracepilot_demo_pg
+  valkey:
+    name: tracepilot_valkey
+  jaeger:
+    name: tracepilot_jaeger
+  prometheus:
+    name: tracepilot_prometheus
+  loki:
+    name: tracepilot_loki
+  agent_pg:
+    name: tracepilot_agent_pg
+  grafana:
+    name: tracepilot_grafana
