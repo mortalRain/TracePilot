@@ -38,7 +38,11 @@ async def test_nodes_normalize_and_correlate():
     result = result_for(state)
     ids = {item.evidence_id for item in state["evidence"]}
     assert {ref.evidence_id for ref in result.evidence_refs} == ids
-    assert all(set(item.evidence_ids) == ids for item in result.correlations)
+    by_basis = {item.basis: set(item.evidence_ids) for item in result.correlations}
+    assert by_basis["service_time"] == ids
+    assert by_basis["trace_id"] == {
+        item.evidence_id for item in state["evidence"] if item.evidence_type != "metrics"
+    }
     assert {item.basis for item in result.correlations} == {"trace_id", "service_time"}
     wrong = state.copy()
     wrong["run_id"] = uuid4()

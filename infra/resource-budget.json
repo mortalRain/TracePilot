@@ -3,7 +3,10 @@
   "unit": "MiB",
   "services": {
     "ad": 384,
+    "agent-api": 512,
     "agent-db": 384,
+    "agent-gateway": 64,
+    "agent-worker": 128,
     "astronomy-db": 256,
     "cart": 192,
     "checkout": 48,
@@ -31,12 +34,9 @@
     "ui": 4244,
     "agent_ui": 4628,
     "demo": 2964,
-    "future": 5076
-  },
-  "futureReservations": {
-    "agentApi": 512,
-    "runner": 128
+    "agentOnly": 1088,
+    "fullRuntime": 5140
   },
   "engineAvailableMiB": 5923,
-  "futureHeadroomMiB": 847
+  "fullRuntimeHeadroomMiB": 783
 }

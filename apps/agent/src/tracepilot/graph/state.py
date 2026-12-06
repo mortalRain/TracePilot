@@ -1,6 +1,7 @@
 from typing import TypedDict
 from uuid import UUID
 
+from tracepilot.domain.evidence import EvidenceRecord
 from tracepilot.domain.models import (
     Correlation,
     Evidence,
@@ -8,6 +9,8 @@ from tracepilot.domain.models import (
     Finding,
     RunContext,
     RunStatus,
+    Source,
+    SourceOutcome,
 )
 from tracepilot.infrastructure.telemetry.port import QuerySpec
 
@@ -17,7 +20,8 @@ class GraphState(TypedDict, total=False):
     investigation_id: UUID
     request_context: RunContext
     investigation_plan: list[QuerySpec]
-    evidence: list[Evidence]
+    evidence: list[EvidenceRecord | Evidence]
+    source_results: dict[Source, SourceOutcome]
     evidence_refs: list[EvidenceRef]
     correlation_result: list[Correlation]
     findings: list[Finding]

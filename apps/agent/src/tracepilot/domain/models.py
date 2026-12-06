@@ -7,8 +7,8 @@ from uuid import UUID
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 PROJECT_SCOPE: Literal["tracepilot"] = "tracepilot"
-GRAPH_VERSION = "wp01b4-v1"
-SERVICES = frozenset(
+GRAPH_VERSION = "wp01b5-v1"
+OBSERVABLE_SERVICES = frozenset(
     {
         "ad",
         "astronomy-db",
@@ -20,18 +20,17 @@ SERVICES = frozenset(
         "frontend",
         "frontend-proxy",
         "image-provider",
-        "jaeger",
-        "loki",
-        "otel-collector",
         "payment",
         "product-catalog",
-        "prometheus",
         "quote",
         "recommendation",
         "shipping",
         "valkey-cart",
     }
 )
+TELEMETRY_INFRASTRUCTURE = frozenset({"jaeger", "loki", "otel-collector", "prometheus", "grafana"})
+SERVICES = OBSERVABLE_SERVICES - {"flagd", "frontend-proxy", "image-provider"}
+RealSource = Literal["jaeger", "prometheus", "loki"]
 Source = Literal["jaeger", "prometheus", "loki", "fixture"]
 Signal = Literal["trace", "metrics", "logs"]
 ShortText = Annotated[str, Field(min_length=1, max_length=2000)]
@@ -111,8 +110,17 @@ class InvestigationInput(Contract):
     @field_validator("target_service")
     @classmethod
     def known_service(cls, value: str) -> str:
-        if value not in SERVICES:
+        if value not in OBSERVABLE_SERVICES | TELEMETRY_INFRASTRUCTURE:
             raise ValueError("Unknown TracePilot service")
+        return value
+
+
+class InvestigationCreate(InvestigationInput):
+    @field_validator("target_service")
+    @classmethod
+    def investigatable(cls, value: str) -> str:
+        if value not in SERVICES:
+            raise ValueError("Service is not an investigation target")
         return value
 
 
@@ -199,11 +207,18 @@ class Correlation(Contract):
     evidence_ids: list[UUID]
 
 
+class SourceOutcome(Contract):
+    status: Literal["OK", "EMPTY", "UNAVAILABLE", "REJECTED"]
+    rejected: int = Field(default=0, ge=0)
+    truncated: bool = False
+
+
 class DiagnosticReport(Contract):
     context: RunContext
     execution_status: Literal[RunStatus.SUCCEEDED, RunStatus.BLOCKED]
     evidence_refs: list[EvidenceRef]
     evidence_counts: dict[Source, int]
+    source_results: dict[Source, SourceOutcome] = Field(default_factory=dict)
     correlations: list[Correlation]
     findings: list[Finding]
     hypotheses: list[Hypothesis]

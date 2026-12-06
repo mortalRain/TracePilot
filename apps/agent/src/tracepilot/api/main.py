@@ -12,11 +12,13 @@ from starlette.exceptions import HTTPException
 
 from tracepilot.core.config import WorkerSettings, database_url
 from tracepilot.core.errors import IdempotencyConflict, NotFound
+from tracepilot.domain.evidence import EvidenceRecord
 from tracepilot.domain.models import (
     Contract,
     EventView,
     Investigation,
-    InvestigationInput,
+    InvestigationCreate,
+    RealSource,
     RunInput,
     RunView,
 )
@@ -24,6 +26,11 @@ from tracepilot.infrastructure.database.connection import create_pool, sessions
 from tracepilot.infrastructure.queue.store import RunStore
 
 LOG = logging.getLogger(__name__)
+
+
+class EvidencePage(Contract):
+    items: list[EvidenceRecord]
+    next_after: int | None
 
 
 class EventPage(Contract):
@@ -126,14 +133,14 @@ def create_app(injected: RunStore | None = None) -> FastAPI:
         try:
             async with store(request).sessions() as session:
                 revision = await session.scalar(text("SELECT version_num FROM alembic_version"))
-                if revision == "0001_durable_runs":
+                if revision == "0002_evidence_records":
                     return JSONResponse({"status": "ready"})
         except Exception:
             LOG.warning("database_not_ready")
         return error_response(request, 503, "DATABASE_NOT_READY")
 
     @app.post("/api/v1/investigations", status_code=201)
-    async def create_investigation(request: Request, data: InvestigationInput) -> Investigation:
+    async def create_investigation(request: Request, data: InvestigationCreate) -> Investigation:
         return await store(request).create_investigation(data)
 
     @app.get("/api/v1/investigations/{investigation_id}")
@@ -161,6 +168,23 @@ def create_app(injected: RunStore | None = None) -> FastAPI:
         result = await store(request).run(run_id)
         response.headers["x-correlation-id"] = str(result.correlation_id)
         return result
+
+    @app.get("/api/v1/runs/{run_id}/evidence")
+    async def read_evidence(
+        request: Request,
+        response: Response,
+        run_id: UUID,
+        after: Annotated[int, Query(ge=0, le=9223372036854775807)] = 0,
+        limit: Annotated[int, Query(ge=1, le=100)] = 50,
+        source: RealSource | None = None,
+    ) -> EvidencePage:
+        run = await store(request).run(run_id)
+        response.headers["x-correlation-id"] = str(run.correlation_id)
+        rows = await store(request).evidence_page(run_id, after, limit + 1, source)
+        return EvidencePage(
+            items=[item for _, item in rows[:limit]],
+            next_after=rows[limit - 1][0] if len(rows) > limit else None,
+        )
 
     @app.get("/api/v1/runs/{run_id}/events")
     async def read_events(

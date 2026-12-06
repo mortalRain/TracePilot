@@ -1,5 +1,5 @@
 x-agent: &agent
-  image: tracepilot-agent:wp01b4
+  image: tracepilot-agent:wp01b5
   platform: linux/amd64
   build:
     context: ../../../apps/agent

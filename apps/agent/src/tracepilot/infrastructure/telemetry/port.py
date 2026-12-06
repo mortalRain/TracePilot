@@ -1,7 +1,9 @@
+from dataclasses import dataclass, field
 from typing import Protocol
 
 from tracepilot.core.errors import TelemetryUnavailable
-from tracepilot.domain.models import Contract, Evidence, RunContext, Signal, TimeRange
+from tracepilot.domain.evidence import EvidenceRecord
+from tracepilot.domain.models import Contract, Evidence, RunContext, Signal, Source, TimeRange
 
 
 class QuerySpec(Contract):
@@ -12,8 +14,17 @@ class QuerySpec(Contract):
     limit: int
 
 
+@dataclass
+class QueryResult:
+    source: Source
+    items: list[EvidenceRecord] = field(default_factory=list)
+    rejected: int = 0
+    truncated: bool = False
+    unavailable: bool = False
+
+
 class TelemetryQueryPort(Protocol):
-    async def query(self, spec: QuerySpec, context: RunContext) -> list[Evidence]: ...
+    async def query(self, spec: QuerySpec, context: RunContext) -> QueryResult | list[Evidence]: ...
 
 
 class UnavailableTelemetryProvider:

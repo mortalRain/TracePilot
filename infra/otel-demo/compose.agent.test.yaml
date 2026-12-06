@@ -1,6 +1,6 @@
 services:
   agent-api:
-    image: tracepilot-agent-test:wp01b4
+    image: tracepilot-agent-test:wp01b5
     build:
       target: acceptance
     environment:

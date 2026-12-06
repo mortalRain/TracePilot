@@ -54,6 +54,14 @@ processors:
           - 'replace_pattern(body, "(?:[0-9][ -]?){13,19}", "[REDACTED]") where IsString(body)'
           - 'replace_pattern(body, "(?i)(password|secret|authorization|token)[=:][^[:space:],;]+", "[REDACTED]") where IsString(body)'
           - 'set(body, "[structured body withheld]") where body != nil and not IsString(body)'
+  resource/tracepilot_postgresql:
+    attributes:
+      - {key: service.namespace, value: tracepilot, action: upsert}
+      - {key: service.name, value: astronomy-db, action: upsert}
+  resource/tracepilot_valkey:
+    attributes:
+      - {key: service.namespace, value: tracepilot, action: upsert}
+      - {key: service.name, value: valkey-cart, action: upsert}
   batch:
     timeout: 2s
     send_batch_size: 512
@@ -93,8 +101,16 @@ service:
       processors: [memory_limiter, transform/redact, batch]
       exporters: [otlp_grpc/jaeger, span_metrics]
     metrics:
-      receivers: [otlp, span_metrics, prometheus/ad, redis, postgresql, http_check/frontend-proxy]
+      receivers: [otlp, span_metrics, prometheus/ad, http_check/frontend-proxy]
       processors: [memory_limiter, batch]
+      exporters: [otlp_http/prometheus]
+    metrics/postgresql:
+      receivers: [postgresql]
+      processors: [memory_limiter, resource/tracepilot_postgresql, batch]
+      exporters: [otlp_http/prometheus]
+    metrics/valkey:
+      receivers: [redis]
+      processors: [memory_limiter, resource/tracepilot_valkey, batch]
       exporters: [otlp_http/prometheus]
     logs:
       receivers: [otlp]

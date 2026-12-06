@@ -3,6 +3,7 @@ from typing import Literal
 
 from langgraph.graph import END, START, StateGraph
 
+from tracepilot.domain.evidence import EvidenceRecord, RecordedEvidence
 from tracepilot.domain.models import DiagnosticReport, RunContext
 from tracepilot.graph import nodes
 from tracepilot.graph.state import GraphState
@@ -24,7 +25,7 @@ async def run_graph(
     context: RunContext,
     provider: TelemetryQueryPort,
     event: Callable[[Phase, str], Awaitable[None]],
-    publish: Callable[[DiagnosticReport], Awaitable[None]],
+    publish: Callable[[DiagnosticReport, list[EvidenceRecord]], Awaitable[None]],
 ) -> None:
     graph: StateGraph[GraphState, None, GraphState, GraphState] = StateGraph(GraphState)
 
@@ -33,7 +34,10 @@ async def run_graph(
 
     async def persist(state: GraphState) -> GraphState:
         await event("GRAPH_NODE_STARTED", "persist_result")
-        await publish(nodes.result_for(state))
+        await publish(
+            nodes.result_for(state),
+            [item for item in state["evidence"] if isinstance(item, RecordedEvidence)],
+        )
         return {}
 
     def instrument(name: str, function: Callable[[GraphState], GraphState]):

@@ -9,10 +9,18 @@ param(
     [ValidateSet('agent-db','agent-api','agent-worker','agent-gateway')]
     [string[]]$AgentService = @(),
     [switch]$AgentOnly,
+    [switch]$WithAgent,
     [switch]$Json
 )
 
 $ErrorActionPreference = 'Stop'
+$withAgentServices = @('ad','astronomy-db','cart','checkout','currency','email','flagd','frontend',
+    'frontend-proxy','image-provider','jaeger','loki','otel-collector','payment','product-catalog',
+    'prometheus','quote','recommendation','shipping','valkey-cart','agent-db','agent-api','agent-worker','agent-gateway')
+if ($AgentOnly -and $WithAgent) { throw 'AgentOnly and WithAgent are mutually exclusive.' }
+if ($WithAgent -and ($Profile -or $AgentService -or $Action -notin 'config','up','stop')) {
+    throw 'WithAgent accepts config, up, or stop and selects the approved profiles and services.'
+}
 if ($Json -and $Action -ne 'config') { throw '-Json requires config.' }
 
 if (-not $AgentOnly -and ($AgentService -or $Action -in 'build','test-build','test')) {
@@ -25,18 +33,29 @@ if ($AgentOnly) {
     if ($Action -eq 'pull' -and ($AgentService | Where-Object {$_ -notin 'agent-db','agent-gateway'})) {
         throw 'Only locked database and gateway images can be pulled.'
     }
+}
+if ($AgentOnly -or $WithAgent) {
     if ($env:DOCKER_HOST -or (docker context show) -ne 'desktop-linux') {
         throw 'Expected Docker Desktop Linux context.'
     }
     $endpoint = docker context inspect desktop-linux --format '{{.Endpoints.docker.Host}}'
     if ($endpoint -ne 'npipe:////./pipe/dockerDesktopLinuxEngine') { throw 'Unexpected Engine endpoint.' }
     if ($Action -in 'up','build','pull','test-build','test') {
+        $engineOs = docker info --format '{{.OSType}}'
+        if ($LASTEXITCODE -ne 0 -or $engineOs -ne 'linux') { throw 'Docker Desktop Linux Engine is not ready.' }
         $hostFree = (Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory * 1KB
         $engineMemory = docker info --format '{{.MemTotal}}'
         if ($LASTEXITCODE -ne 0 -or $hostFree -lt 2GB -or [long]$engineMemory -lt 5.5GB) {
             throw 'Agent runtime memory gate failed.'
         }
         if ((Get-PSDrive D).Free -lt 2GB) { throw 'Insufficient workspace disk headroom.' }
+        if ($Action -eq 'up' -and $WithAgent) {
+            $active = @(docker ps --filter 'label=com.docker.compose.project=tracepilot' -q)
+            if ($LASTEXITCODE -ne 0 -or $active.Count) { throw 'WithAgent startup requires its project to be stopped.' }
+            $ports = 18080,18081,16686,19090
+            if ([Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners() |
+                Where-Object {$_.Port -in $ports}) { throw 'A reserved TracePilot host port is occupied.' }
+        }
         if ($Action -eq 'up' -and $AgentService -contains 'agent-gateway') {
             $gatewayRunning = docker ps --filter 'label=com.docker.compose.project=tracepilot' --filter 'label=com.docker.compose.service=agent-gateway' -q
             if ($LASTEXITCODE -ne 0) { throw 'Agent Gateway ownership check failed.' }
@@ -75,8 +94,11 @@ $arguments = @('compose', '-p', 'tracepilot',
     '--env-file', $upstreamEnv, '--env-file', $localEnv,
     '-f', (Join-Path $upstream 'compose.yaml'),
     '-f', (Join-Path $demo 'compose.tracepilot.yaml'))
-if ($AgentOnly) {
+if ($AgentOnly -or $WithAgent) {
     $arguments += @('-f', (Join-Path $demo 'compose.agent.yaml'), '--profile', 'agent')
+}
+if ($WithAgent) {
+    $arguments += @('-f', (Join-Path $demo 'compose.agent.telemetry.yaml'))
 }
 foreach ($value in $Profile) { $arguments += @('--profile', $value) }
 if ($Action -in 'build','test-build') { $arguments += @('--progress','plain') }
@@ -102,8 +124,12 @@ switch ($Action) {
     'up' {
         $arguments += @('-d', '--no-build')
         if ($AgentOnly) { $arguments += @('--pull','never') + $AgentService }
+        if ($WithAgent) { $arguments += @('--pull','never') + $withAgentServices }
     }
-    'stop' { if ($AgentOnly) { $arguments += $AgentService } }
+    'stop' {
+        if ($AgentOnly) { $arguments += $AgentService }
+        if ($WithAgent) { $arguments += $withAgentServices }
+    }
     'pull' {
         if ($AgentOnly) {
             if ($AgentService) { $arguments += $AgentService }

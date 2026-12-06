@@ -2,6 +2,8 @@ from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import (
+    CHAR,
+    BigInteger,
     CheckConstraint,
     DateTime,
     ForeignKey,
@@ -79,3 +81,33 @@ class RunEventRow(Base):
         DateTime(timezone=True), server_default=func.clock_timestamp()
     )
     payload: Mapped[dict[str, str | int]] = mapped_column(JSONB)
+
+
+class EvidenceRow(Base):
+    __tablename__ = "evidence_records"
+    __table_args__ = (
+        UniqueConstraint("run_id", "seq", name="uq_evidence_seq"),
+        UniqueConstraint("run_id", "fingerprint", name="uq_evidence_fingerprint"),
+        CheckConstraint("seq > 0", name="ck_evidence_seq"),
+        CheckConstraint(
+            "(source = 'jaeger' AND evidence_type = 'trace') OR "
+            "(source = 'prometheus' AND evidence_type = 'metrics') OR "
+            "(source = 'loki' AND evidence_type = 'logs')",
+            name="ck_evidence_signal",
+        ),
+        Index("ix_evidence_run_source_seq", "run_id", "source", "seq"),
+        Index("ix_evidence_observed_at", "observed_at"),
+        Index("ix_evidence_trace_id", "trace_id"),
+    )
+    evidence_id: Mapped[UUID] = mapped_column(primary_key=True)
+    run_id: Mapped[UUID] = mapped_column(ForeignKey("runs.run_id"))
+    seq: Mapped[int] = mapped_column(BigInteger)
+    source: Mapped[str] = mapped_column(String(16))
+    evidence_type: Mapped[str] = mapped_column(String(16))
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    service_name: Mapped[str] = mapped_column(String(64))
+    trace_id: Mapped[str | None] = mapped_column(String(32))
+    span_id: Mapped[str | None] = mapped_column(String(16))
+    fingerprint: Mapped[str] = mapped_column(CHAR(64))
+    payload_json: Mapped[dict[str, object]] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

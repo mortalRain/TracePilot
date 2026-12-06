@@ -1,5 +1,6 @@
 import hashlib
 import json
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Literal
@@ -11,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from tracepilot.core.config import WorkerSettings
 from tracepilot.core.errors import IdempotencyConflict, LeaseLost, NotFound
+from tracepilot.domain.evidence import EvidenceRecord
 from tracepilot.domain.models import (
     GRAPH_VERSION,
     PROJECT_SCOPE,
@@ -19,6 +21,7 @@ from tracepilot.domain.models import (
     Investigation,
     InvestigationInput,
     QueryBudget,
+    RealSource,
     RunContext,
     RunInput,
     RunStatus,
@@ -26,6 +29,7 @@ from tracepilot.domain.models import (
     TimeRange,
     can_transition,
 )
+from tracepilot.infrastructure.database.evidence_store import EvidenceStore
 from tracepilot.infrastructure.database.schema import InvestigationRow, RunEventRow, RunRow
 
 NodePhase = Literal["GRAPH_NODE_STARTED", "GRAPH_NODE_COMPLETED"]
@@ -170,6 +174,14 @@ class RunStore:
                 raise NotFound
             return RunView.model_validate(row)
 
+    async def evidence_page(
+        self, run_id: UUID, after: int, limit: int, source: RealSource | None
+    ) -> list[tuple[int, EvidenceRecord]]:
+        async with self.sessions() as session:
+            if await session.scalar(scoped_runs().where(RunRow.run_id == run_id)) is None:
+                raise NotFound
+            return await EvidenceStore.page(session, run_id, after, limit, source)
+
     async def events(self, run_id: UUID, after: int, limit: int) -> list[EventView]:
         async with self.sessions() as session:
             if await session.scalar(scoped_runs().where(RunRow.run_id == run_id)) is None:
@@ -280,11 +292,17 @@ class RunStore:
                 payload["node"] = node
             append_event(session, row, event, payload)
 
-    async def finish(self, claim: Claim, report: DiagnosticReport) -> None:
+    async def finish(
+        self, claim: Claim, report: DiagnosticReport, evidence: Sequence[EvidenceRecord] = ()
+    ) -> None:
         async with self.sessions.begin() as session:
             row, now = await self.owned(session, claim)
             if report.context != claim.context:
                 raise RuntimeError("Unexpected report context")
+            EvidenceStore.write(session, report, evidence)
+            if evidence:
+                await session.flush()
+                row, now = await self.owned(session, claim)
             transition(row, report.execution_status)
             row.lease_owner = None
             row.lease_expires_at = None

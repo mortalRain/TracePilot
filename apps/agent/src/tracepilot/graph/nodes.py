@@ -1,3 +1,5 @@
+import asyncio
+from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta
 from typing import Literal
@@ -5,7 +7,15 @@ from uuid import UUID
 
 from tracepilot.application.query_policy import plan_for
 from tracepilot.core.errors import TelemetryUnavailable
+from tracepilot.domain.evidence import (
+    EVIDENCE,
+    EvidenceRecord,
+    LogEvidence,
+    MetricEvidence,
+    TraceEvidence,
+)
 from tracepilot.domain.models import (
+    OBSERVABLE_SERVICES,
     PROJECT_SCOPE,
     SERVICES,
     Correlation,
@@ -13,6 +23,9 @@ from tracepilot.domain.models import (
     Evidence,
     EvidenceRef,
     RunStatus,
+    Signal,
+    Source,
+    SourceOutcome,
 )
 from tracepilot.graph.state import GraphState
 from tracepilot.infrastructure.telemetry.port import QuerySpec, TelemetryQueryPort
@@ -47,24 +60,81 @@ def check_evidence(spec: QuerySpec, run_id: UUID, items: list[Evidence]) -> list
 
 
 async def collect_evidence(state: GraphState, provider: TelemetryQueryPort) -> GraphState:
-    evidence: list[Evidence] = []
-    try:
-        for spec in state["investigation_plan"]:
-            result = await provider.query(spec, state["request_context"])
+    evidence: list[EvidenceRecord | Evidence] = []
+    source_by_signal: dict[Signal, Source] = {
+        "trace": "jaeger",
+        "metrics": "prometheus",
+        "logs": "loki",
+    }
+    codes: list[str] = []
+    outcomes: dict[Source, SourceOutcome] = {}
+
+    async def query(spec: QuerySpec):
+        try:
+            return await provider.query(spec, state["request_context"])
+        except TelemetryUnavailable:
+            return None
+
+    specs = state["investigation_plan"]
+    results = await asyncio.gather(*(query(spec) for spec in specs))
+    for spec, result in zip(specs, results, strict=True):
+        expected = source_by_signal[spec.signal]
+        if result is None:
+            outcomes[expected] = SourceOutcome(status="UNAVAILABLE")
+            if "TELEMETRY_ADAPTER_UNAVAILABLE" not in codes:
+                codes.append("TELEMETRY_ADAPTER_UNAVAILABLE")
+            continue
+        if isinstance(result, list):
+            if any(item.source != "fixture" for item in result):
+                raise ValueError("Untyped production evidence")
             evidence.extend(check_evidence(spec, state["run_id"], result))
-    except TelemetryUnavailable:
-        return {
-            "evidence": [],
-            "execution_status": RunStatus.BLOCKED,
-            "errors": ["TELEMETRY_ADAPTER_UNAVAILABLE"],
-        }
-    return {"evidence": evidence}
+            outcomes["fixture"] = SourceOutcome(status="OK" if evidence else "EMPTY")
+            continue
+
+        rejected = result.rejected
+        accepted = 0
+        maximum = 500 if spec.signal == "trace" else spec.limit
+        truncated = result.truncated or len(result.items) > maximum
+        for item in result.items[:maximum]:
+            safe = EVIDENCE.validate_python(item.model_dump())
+            if (
+                safe.source != expected
+                or result.source != expected
+                or safe.run_id != state["run_id"]
+                or safe.service_name not in OBSERVABLE_SERVICES
+                or (spec.signal != "trace" and safe.service_name != spec.service)
+                or not spec.time_range.start <= safe.observed_at <= spec.time_range.end
+            ):
+                rejected += 1
+                continue
+            evidence.append(safe)
+            accepted += 1
+        status: Literal["OK", "EMPTY", "UNAVAILABLE", "REJECTED"]
+        if result.unavailable:
+            status = "UNAVAILABLE"
+        elif rejected:
+            status = "REJECTED"
+        elif truncated and not accepted:
+            status = "UNAVAILABLE"
+        else:
+            status = "OK" if accepted else "EMPTY"
+        outcomes[expected] = SourceOutcome(status=status, rejected=rejected, truncated=truncated)
+        if status in {"UNAVAILABLE", "REJECTED"}:
+            codes.append(f"{expected.upper()}_TELEMETRY_{status}")
+    return {"evidence": evidence, "source_results": outcomes, "errors": codes}
 
 
 def normalize_evidence(state: GraphState) -> GraphState:
-    keyed = {item.evidence_id: item for item in state["evidence"]}
-    if len(keyed) != len(state["evidence"]):
-        raise ValueError("Duplicate evidence identifier")
+    keyed: dict[tuple[Source, str], EvidenceRecord | Evidence] = {}
+    fixture_ids: set[UUID] = set()
+    for item in state["evidence"]:
+        if isinstance(item, Evidence):
+            if item.evidence_id in fixture_ids:
+                raise ValueError("Duplicate evidence identifier")
+            fixture_ids.add(item.evidence_id)
+            keyed[(item.source, str(item.evidence_id))] = item
+        else:
+            keyed.setdefault((item.source, item.fingerprint), item)
     canonical = sorted(keyed.values(), key=lambda item: (item.observed_at, str(item.evidence_id)))
     return {
         "evidence": canonical,
@@ -78,29 +148,46 @@ def normalize_evidence(state: GraphState) -> GraphState:
 
 
 def correlate_evidence(state: GraphState) -> GraphState:
-    traces: dict[str, list[UUID]] = defaultdict(list)
+    traces: dict[str, list[tuple[UUID, Signal]]] = defaultdict(list)
+    samples: dict[str, list[tuple[datetime, UUID, Signal]]] = defaultdict(list)
     for item in state["evidence"]:
-        if item.trace_id:
-            traces[item.trace_id].append(item.evidence_id)
-    evidence_groups: list[Correlation] = [
-        Correlation(basis="trace_id", evidence_ids=group)
+        if isinstance(item, MetricEvidence):
+            samples[item.service_name].extend(
+                (point.observed_at, item.evidence_id, "metrics") for point in item.points
+            )
+        else:
+            samples[item.service_name].append(
+                (item.observed_at, item.evidence_id, item.evidence_type)
+            )
+        if (
+            isinstance(item, TraceEvidence | LogEvidence | Evidence)
+            and item.trace_id
+            and item.evidence_type != "metrics"
+        ):
+            traces[item.trace_id].append((item.evidence_id, item.evidence_type))
+    evidence_groups = [
+        Correlation(basis="trace_id", evidence_ids=[identity for identity, _ in group])
         for group in traces.values()
-        if len(group) > 1
+        if {"trace", "logs"} <= {signal for _, signal in group}
     ]
-    windows: dict[str, tuple[datetime, list[UUID]]] = {}
-    for item in state["evidence"]:
-        anchor, group = windows.get(item.service_name, (item.observed_at, []))
-        if item.observed_at - anchor > timedelta(minutes=1):
-            if len(group) > 1:
-                evidence_groups.append(Correlation(basis="service_time", evidence_ids=group))
-            anchor, group = item.observed_at, []
-        group.append(item.evidence_id)
-        windows[item.service_name] = (anchor, group)
-    evidence_groups.extend(
-        Correlation(basis="service_time", evidence_ids=group)
-        for _, group in windows.values()
-        if len(group) > 1
-    )
+    seen: set[tuple[UUID, ...]] = set()
+    window = timedelta(seconds=60)
+    for timeline in samples.values():
+        timeline.sort()
+        times = [at for at, _, _ in timeline]
+        anchors = {at for at, _, signal in timeline if signal != "metrics"}
+        for anchor in sorted(anchors):
+            for start, end in ((anchor - window, anchor), (anchor, anchor + window)):
+                begin, stop = bisect_left(times, start), bisect_right(times, end)
+                group = {identity: signal for _, identity, signal in timeline[begin:stop]}
+                if len(set(group.values())) < 2:
+                    continue
+                key = tuple(sorted(group))
+                if key not in seen:
+                    seen.add(key)
+                    evidence_groups.append(
+                        Correlation(basis="service_time", evidence_ids=list(key))
+                    )
     return {"correlation_result": evidence_groups}
 
 
@@ -119,6 +206,7 @@ def result_for(state: GraphState) -> DiagnosticReport:
         execution_status=status,
         evidence_refs=state["evidence_refs"],
         evidence_counts=dict(Counter(e.source for e in state["evidence"])),
+        source_results=state.get("source_results", {}),
         correlations=state["correlation_result"],
         findings=state["findings"],
         hypotheses=[],

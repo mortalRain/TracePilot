@@ -20,6 +20,11 @@ static_resources:
                     typed_config:
                       "@type": type.googleapis.com/envoy.config.trace.v3.OpenTelemetryConfig
                       service_name: frontend-proxy
+                      resource_detectors:
+                        - name: envoy.tracers.opentelemetry.resource_detectors.static_config
+                          typed_config:
+                            "@type": type.googleapis.com/envoy.extensions.tracers.opentelemetry.resource_detectors.v3.StaticConfigResourceDetectorConfig
+                            attributes: {service.namespace: tracepilot}
                       grpc_service:
                         envoy_grpc: {cluster_name: collector_grpc}
                 route_config:

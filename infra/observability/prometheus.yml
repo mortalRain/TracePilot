@@ -9,6 +9,7 @@ otlp:
   translation_strategy: UnderscoreEscapingWithSuffixes
   promote_resource_attributes:
     - service.namespace
+    - service.name
 scrape_configs:
   - job_name: collector
     static_configs:

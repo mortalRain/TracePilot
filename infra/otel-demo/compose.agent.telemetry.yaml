@@ -1,0 +1,18 @@
+services:
+  agent-worker:
+    networks: [agent-data, agent-telemetry-query]
+  jaeger:
+    networks: [observability, agent-telemetry-query]
+  prometheus:
+    networks: [observability, agent-telemetry-query]
+  loki:
+    networks: [observability, agent-telemetry-query]
+
+networks:
+  agent-telemetry-query:
+    name: tracepilot-agent-telemetry-query
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.211.215.0/24

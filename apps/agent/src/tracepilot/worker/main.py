@@ -7,7 +7,7 @@ import time
 from tracepilot.core.config import WorkerSettings, database_url
 from tracepilot.infrastructure.database.connection import create_pool, sessions
 from tracepilot.infrastructure.queue.store import RunStore
-from tracepilot.infrastructure.telemetry.port import UnavailableTelemetryProvider
+from tracepilot.infrastructure.telemetry.adapters import TelemetryAdapters
 from tracepilot.worker.processor import process_claim
 
 LOG = logging.getLogger(__name__)
@@ -32,21 +32,21 @@ async def serve(settings: WorkerSettings) -> None:
     stopping = asyncio.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
         asyncio.get_running_loop().add_signal_handler(sig, stopping.set)
-    provider = UnavailableTelemetryProvider()
     try:
-        while not stopping.is_set():
-            try:
-                claim = await store.claim()
-                settings.heartbeat_path.touch()
-                if claim is not None:
-                    await process_claim(store, claim, provider, touch_health=True)
-                    continue
-            except Exception:
-                LOG.error("worker_iteration_failed")
-            try:
-                await asyncio.wait_for(stopping.wait(), timeout=settings.poll_seconds)
-            except TimeoutError:
-                pass
+        async with TelemetryAdapters() as provider:
+            while not stopping.is_set():
+                try:
+                    claim = await store.claim()
+                    settings.heartbeat_path.touch()
+                    if claim is not None:
+                        await process_claim(store, claim, provider, touch_health=True)
+                        continue
+                except Exception:
+                    LOG.error("worker_iteration_failed")
+                try:
+                    await asyncio.wait_for(stopping.wait(), timeout=settings.poll_seconds)
+                except TimeoutError:
+                    pass
     finally:
         await engine.dispose()
 

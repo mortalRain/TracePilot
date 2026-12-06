@@ -2,6 +2,7 @@ import asyncio
 import logging
 
 from tracepilot.core.errors import LeaseLost
+from tracepilot.domain.evidence import EvidenceRecord
 from tracepilot.domain.models import DiagnosticReport
 from tracepilot.graph.builder import Phase, run_graph
 from tracepilot.infrastructure.queue.store import Claim, RunStore
@@ -23,8 +24,8 @@ async def process_claim(
     async def event(phase: Phase, node: str) -> None:
         await store.record(claim, phase, node)
 
-    async def publish(report: DiagnosticReport) -> None:
-        await store.finish(claim, report)
+    async def publish(report: DiagnosticReport, evidence: list[EvidenceRecord]) -> None:
+        await store.finish(claim, report, evidence)
 
     await store.record(claim, "RUN_STARTED")
     pulse = asyncio.create_task(heartbeat())

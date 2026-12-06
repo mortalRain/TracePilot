@@ -44,7 +44,8 @@ async def test_graph_traversal(fixture):
     async def event(phase, name):
         stages.append((phase, name))
 
-    async def persist(report):
+    async def persist(report, evidence):
+        assert not evidence
         saved.append(report)
 
     provider = FixtureTelemetryProvider() if fixture else UnavailableTelemetryProvider()
@@ -57,7 +58,7 @@ async def test_graph_traversal(fixture):
     if fixture:
         assert report.execution_status == RunStatus.SUCCEEDED
         assert report.evidence_counts == {"fixture": 3}
-        assert len(report.correlations[0].evidence_ids) == 3
+        assert len(report.correlations[0].evidence_ids) == 2
         assert all(ref.source == "fixture" for ref in report.evidence_refs)
     else:
         assert report.execution_status == RunStatus.BLOCKED
