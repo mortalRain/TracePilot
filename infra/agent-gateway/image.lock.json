@@ -1,0 +1,9 @@
+{
+  "reference": "nginxinc/nginx-unprivileged:1.28.2-alpine@sha256:209331cfcaec00da781f5b8a38e0d1c0abd00cb2b51e6ad385a30abbbdb04e15",
+  "tag": "nginxinc/nginx-unprivileged:1.28.2-alpine",
+  "indexDigest": "sha256:7377697a821c131a924a7105fafbe7414db4e9fcc77a6f08f776f33f141ec3f8",
+  "amd64Digest": "sha256:209331cfcaec00da781f5b8a38e0d1c0abd00cb2b51e6ad385a30abbbdb04e15",
+  "platform": "linux/amd64",
+  "imageUser": "101",
+  "source": "Docker Hub publisher nginxinc/nginx-unprivileged; registry index and amd64 image config verified independently"
+}

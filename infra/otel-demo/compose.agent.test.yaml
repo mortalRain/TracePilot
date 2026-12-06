@@ -1,0 +1,7 @@
+services:
+  agent-api:
+    image: tracepilot-agent-test:wp01b4
+    build:
+      target: acceptance
+    environment:
+      COVERAGE_FILE: /tmp/.coverage

@@ -1,0 +1,118 @@
+x-agent: &agent
+  image: tracepilot-agent:wp01b4
+  platform: linux/amd64
+  build:
+    context: ../../../apps/agent
+  profiles: [agent]
+  networks: [agent-data]
+  restart: unless-stopped
+  environment:
+    TRACEPILOT_AGENT_DB_PASSWORD: "${TRACEPILOT_DB_PASSWORD:?Agent DB credential required}"
+    LANGSMITH_TRACING: "false"
+  user: "10001:10001"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs:
+    - /tmp:rw,nosuid,nodev,noexec,mode=1777,size=16777216
+  logging:
+    driver: json-file
+    options:
+      max-size: "5m"
+      max-file: "2"
+
+services:
+  agent-api:
+    <<: *agent
+    container_name: tracepilot-agent-api
+    command: ["sh", "-ec", "alembic upgrade head && exec uvicorn tracepilot.api.main:app --host 0.0.0.0 --port 8080 --no-access-log"]
+    networks: [agent-data, agent-gateway-backend]
+    depends_on:
+      agent-db:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits: {memory: 512m, cpus: "1", pids: 96}
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8080/health/ready', timeout=3).close()"]
+      interval: 5s
+      start_period: 15s
+      timeout: 4s
+      retries: 12
+
+  agent-worker:
+    <<: *agent
+    container_name: tracepilot-agent-worker
+    command: ["python", "-m", "tracepilot.worker.main"]
+    depends_on:
+      agent-api:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits: {memory: 128m, cpus: "0.75", pids: 64}
+    healthcheck:
+      test: ["CMD", "python", "-m", "tracepilot.worker.main", "health"]
+      interval: 5s
+      start_period: 15s
+      timeout: 4s
+      retries: 6
+
+  agent-gateway:
+    image: nginxinc/nginx-unprivileged:1.28.2-alpine@sha256:209331cfcaec00da781f5b8a38e0d1c0abd00cb2b51e6ad385a30abbbdb04e15
+    platform: linux/amd64
+    container_name: tracepilot-agent-gateway
+    profiles: [agent]
+    restart: unless-stopped
+    entrypoint: ["nginx"]
+    command: ["-c", "/etc/nginx/nginx.conf", "-g", "daemon off;"]
+    user: "101:101"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,mode=1777,size=8388608
+    volumes:
+      - ../../agent-gateway/nginx.conf:/etc/nginx/nginx.conf:ro
+    networks: [agent-gateway-backend, agent-ingress]
+    ports:
+      - "127.0.0.1:18081:8080"
+    depends_on:
+      agent-api:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits: {memory: 64m, cpus: "0.25", pids: 32}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-T", "4", "-O", "/dev/null", "http://127.0.0.1:8080/health/ready"]
+      interval: 5s
+      start_period: 10s
+      timeout: 5s
+      retries: 6
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"
+
+networks:
+  agent-data:
+    ipam:
+      config:
+        - subnet: 10.211.212.0/24
+  agent-gateway-backend:
+    name: tracepilot-agent-gateway-backend
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.211.213.0/24
+  agent-ingress:
+    name: tracepilot-agent-ingress
+    driver: bridge
+    internal: false
+    driver_opts:
+      com.docker.network.bridge.host_binding_ipv4: "127.0.0.1"
+      com.docker.network.bridge.enable_ip_masquerade: "false"
+    ipam:
+      config:
+        - subnet: 10.211.214.0/24

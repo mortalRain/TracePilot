@@ -2,15 +2,50 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory, Position = 0)]
-    [ValidateSet('config', 'pull', 'up', 'stop')]
+    [ValidateSet('config', 'pull', 'up', 'stop', 'build', 'test-build', 'test')]
     [string]$Action,
     [ValidateSet('agent', 'ui')]
     [string[]]$Profile = @(),
+    [ValidateSet('agent-db','agent-api','agent-worker','agent-gateway')]
+    [string[]]$AgentService = @(),
+    [switch]$AgentOnly,
     [switch]$Json
 )
 
 $ErrorActionPreference = 'Stop'
 if ($Json -and $Action -ne 'config') { throw '-Json requires config.' }
+
+if (-not $AgentOnly -and ($AgentService -or $Action -in 'build','test-build','test')) {
+    throw 'Agent service options require -AgentOnly.'
+}
+if ($AgentOnly) {
+    if ($Profile) { throw 'Agent-only commands select their own profile.' }
+    if ($Action -in 'up','stop' -and -not $AgentService) { throw 'Specify Agent service names.' }
+    if ($Action -in 'build','test-build','test' -and $AgentService) { throw 'Build and pull targets are fixed.' }
+    if ($Action -eq 'pull' -and ($AgentService | Where-Object {$_ -notin 'agent-db','agent-gateway'})) {
+        throw 'Only locked database and gateway images can be pulled.'
+    }
+    if ($env:DOCKER_HOST -or (docker context show) -ne 'desktop-linux') {
+        throw 'Expected Docker Desktop Linux context.'
+    }
+    $endpoint = docker context inspect desktop-linux --format '{{.Endpoints.docker.Host}}'
+    if ($endpoint -ne 'npipe:////./pipe/dockerDesktopLinuxEngine') { throw 'Unexpected Engine endpoint.' }
+    if ($Action -in 'up','build','pull','test-build','test') {
+        $hostFree = (Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory * 1KB
+        $engineMemory = docker info --format '{{.MemTotal}}'
+        if ($LASTEXITCODE -ne 0 -or $hostFree -lt 2GB -or [long]$engineMemory -lt 5.5GB) {
+            throw 'Agent runtime memory gate failed.'
+        }
+        if ((Get-PSDrive D).Free -lt 2GB) { throw 'Insufficient workspace disk headroom.' }
+        if ($Action -eq 'up' -and $AgentService -contains 'agent-gateway') {
+            $gatewayRunning = docker ps --filter 'label=com.docker.compose.project=tracepilot' --filter 'label=com.docker.compose.service=agent-gateway' -q
+            if ($LASTEXITCODE -ne 0) { throw 'Agent Gateway ownership check failed.' }
+            if (-not $gatewayRunning -and ([Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners() | Where-Object Port -EQ 18081)) {
+                throw 'Agent Gateway loopback port 18081 is occupied.'
+            }
+        }
+    }
+}
 
 $root = Split-Path $PSScriptRoot -Parent
 $demo = Join-Path $root 'infra/otel-demo'
@@ -40,14 +75,46 @@ $arguments = @('compose', '-p', 'tracepilot',
     '--env-file', $upstreamEnv, '--env-file', $localEnv,
     '-f', (Join-Path $upstream 'compose.yaml'),
     '-f', (Join-Path $demo 'compose.tracepilot.yaml'))
+if ($AgentOnly) {
+    $arguments += @('-f', (Join-Path $demo 'compose.agent.yaml'), '--profile', 'agent')
+}
 foreach ($value in $Profile) { $arguments += @('--profile', $value) }
-$arguments += $Action
+if ($Action -in 'build','test-build') { $arguments += @('--progress','plain') }
+if ($Action -in 'test-build','test') {
+    $arguments += @('-f',(Join-Path $demo 'compose.agent.test.yaml'))
+}
+if ($Action -eq 'test') {
+    $active = @(docker ps --filter 'label=com.docker.compose.project=tracepilot' --format '{{.Names}}')
+    if ($LASTEXITCODE -ne 0 -or $active.Count -ne 1 -or $active[0] -ne 'tracepilot-agent-db') {
+        throw 'Isolated integration tests require only the Agent DB to be running.'
+    }
+}
+$arguments += switch ($Action) {
+    'test-build' { 'build' }
+    'test' { 'run' }
+    default { $Action }
+}
 switch ($Action) {
     'config' {
         if ($Json) { $arguments += @('--format', 'json') }
         else { $arguments += '--quiet' }
     }
-    'up' { $arguments += @('-d', '--no-build') }
+    'up' {
+        $arguments += @('-d', '--no-build')
+        if ($AgentOnly) { $arguments += @('--pull','never') + $AgentService }
+    }
+    'stop' { if ($AgentOnly) { $arguments += $AgentService } }
+    'pull' {
+        if ($AgentOnly) {
+            if ($AgentService) { $arguments += $AgentService }
+            else { $arguments += @('agent-db','agent-gateway') }
+        }
+    }
+    { $_ -in 'build','test-build' } { $arguments += 'agent-api' }
+    'test' {
+        $arguments += @('--no-deps','--rm','-T','--pull','never','agent-api','sh','-ec',
+            'pytest -q -p no:cacheprovider --cov=tracepilot --cov-report=term --cov-report=json:/tmp/coverage.json; cat /tmp/coverage.json')
+    }
 }
 foreach ($argument in $arguments) { $start.ArgumentList.Add($argument) }
 
