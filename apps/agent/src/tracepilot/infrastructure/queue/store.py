@@ -40,6 +40,8 @@ class Claim:
     context: RunContext
     token: UUID
     attempt: int
+    symptom_summary: str = ""
+    model_call_count: int = 0
 
 
 def append_event(
@@ -260,6 +262,8 @@ class RunStore:
                 ),
                 token,
                 row.attempt_count,
+                investigation.symptom_summary,
+                row.model_call_count,
             )
 
     async def owned(self, session: AsyncSession, claim: Claim) -> tuple[RunRow, datetime]:
@@ -276,6 +280,15 @@ class RunStore:
         ):
             raise LeaseLost
         return row, now
+
+    async def reserve_model_call(self, claim: Claim) -> int | None:
+        async with self.sessions.begin() as session:
+            row, _ = await self.owned(session, claim)
+            if row.model_call_count >= 2:
+                return None
+            row.model_call_count += 1
+            append_event(session, row, "MODEL_CALL_RESERVED", {"ordinal": row.model_call_count})
+            return row.model_call_count
 
     async def heartbeat(self, claim: Claim) -> None:
         async with self.sessions.begin() as session:
@@ -299,6 +312,11 @@ class RunStore:
             row, now = await self.owned(session, claim)
             if report.context != claim.context:
                 raise RuntimeError("Unexpected report context")
+            if (
+                report.analysis_metadata is not None
+                and report.analysis_metadata.attempt_count != row.model_call_count
+            ):
+                raise ValueError("Report model usage disagrees with the durable call count")
             EvidenceStore.write(session, report, evidence)
             if evidence:
                 await session.flush()

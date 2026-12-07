@@ -1,9 +1,11 @@
 import asyncio
 import logging
+import os
 import signal
 import sys
 import time
 
+from tracepilot.application.deepseek import DeepSeekClient
 from tracepilot.core.config import WorkerSettings, database_url
 from tracepilot.infrastructure.database.connection import create_pool, sessions
 from tracepilot.infrastructure.queue.store import RunStore
@@ -33,13 +35,16 @@ async def serve(settings: WorkerSettings) -> None:
     for sig in (signal.SIGINT, signal.SIGTERM):
         asyncio.get_running_loop().add_signal_handler(sig, stopping.set)
     try:
-        async with TelemetryAdapters() as provider:
+        async with (
+            TelemetryAdapters() as provider,
+            DeepSeekClient(os.environ.get("DEEPSEEK_API_KEY", "")) as model,
+        ):
             while not stopping.is_set():
                 try:
                     claim = await store.claim()
                     settings.heartbeat_path.touch()
                     if claim is not None:
-                        await process_claim(store, claim, provider, touch_health=True)
+                        await process_claim(store, claim, provider, touch_health=True, model=model)
                         continue
                 except Exception:
                     LOG.error("worker_iteration_failed")

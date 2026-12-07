@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-from typing import Protocol
+from typing import Literal, Protocol
 
 from tracepilot.core.errors import TelemetryUnavailable
 from tracepilot.domain.evidence import EvidenceRecord
@@ -21,6 +21,9 @@ class QueryResult:
     rejected: int = 0
     truncated: bool = False
     unavailable: bool = False
+    metrics: dict[str, Literal["OK", "EMPTY", "UNAVAILABLE", "REJECTED"]] = field(
+        default_factory=dict
+    )
 
 
 class TelemetryQueryPort(Protocol):

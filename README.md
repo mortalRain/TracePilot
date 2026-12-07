@@ -1,35 +1,36 @@
 # TracePilot
 
-TracePilot is a local lab for investigating microservice incidents, correlating evidence, and verifying remediation against real telemetry from synthetic workloads. WP-01B-2 provides the infrastructure configuration and static checks. The Agent, scenario controller, workload runner, query adapters, and model integration are future work.
+TracePilot is a local lab for investigating microservices using real telemetry from a synthetic OpenTelemetry Demo storefront. The Agent collects Jaeger traces, Prometheus metrics, and Loki logs, correlates the signals, and stores typed Evidence in PostgreSQL. The leased Worker runs one LangGraph workflow. A scoped DeepSeek integration generates and challenges hypotheses when enough evidence is available. Each report records its analysis status, with or without a confirmed root cause.
 
-## Reproduce the static checks
+## Run locally
 
-Use PowerShell 7, Git, Docker Compose with `!reset` and `!override` support, and an existing Python 3 environment with PyYAML. From the checkout:
+Use PowerShell 7, Git, and the Linux engine in Docker Desktop. Fetch the pinned OpenTelemetry Demo 3.1.0 checkout, then build the locked Agent image.
 
-```powershell
+~~~powershell
 ./scripts/fetch-upstream.ps1
-./scripts/validate-static.ps1
-```
+./scripts/tracepilot-compose.ps1 config -WithAgent
+./scripts/tracepilot-compose.ps1 build -AgentOnly
+./scripts/tracepilot-compose.ps1 up -WithAgent
+./scripts/tracepilot-compose.ps1 stop -WithAgent
+~~~
 
-The fetch script verifies the clean OpenTelemetry Demo 3.1.0 checkout against the [version lock](infra/versions.lock.json). It creates the ignored `infra/otel-demo/.env.tracepilot` with three independently generated passwords when absent. The [env example](infra/otel-demo/.env.tracepilot.example) contains placeholders. Raw merged Compose JSON contains credentials and stays in the ignored `.verify/wp-01b-2/` directory.
+WithAgent selects 20 Demo and observability containers and four Agent containers. It checks available Windows memory, Engine memory, disk and reserved ports before startup. Stop leaves the six named data volumes in place. The AgentOnly mode supports explicit service targets for development and isolated database tests.
 
-## Start and stop after deployment is authorized
-
-The following commands are for a later work package. Start with the default stack. Add `-Profile agent` to include the Agent database or `-Profile ui` to include Grafana. Pass the same enabled profiles to `stop` and preserve the named volumes.
-
-```powershell
-./scripts/tracepilot-compose.ps1 up
-./scripts/tracepilot-compose.ps1 stop
-
-./scripts/tracepilot-compose.ps1 up -Profile agent
-./scripts/tracepilot-compose.ps1 stop -Profile agent
-```
-
-| Local UI | Address |
+| Endpoint | Windows loopback |
 |---|---|
-| Storefront | `http://127.0.0.1:18080` |
-| Jaeger | `http://127.0.0.1:16686` |
-| Prometheus | `http://127.0.0.1:19090` |
-| Grafana (`ui`) | `http://127.0.0.1:13000` |
+| Agent Gateway | http://127.0.0.1:18081 |
+| Storefront | http://127.0.0.1:18080 |
+| Jaeger | http://127.0.0.1:16686 |
+| Prometheus | http://127.0.0.1:19090 |
 
-Use synthetic data only. The shared Docker Engine is a trust boundary with access to other workloads. Docker Stats and the socket proxy are disabled until project-scoped API reads can be verified. See [infrastructure](docs/infrastructure.md), the [scenario contract](docs/scenario-contract.md), and the [static acceptance report](docs/acceptance/WP-01B-2.md).
+Check the Agent through GET /health/ready. Create an Investigation with POST /api/v1/investigations and submit its Run at POST /api/v1/investigations/{id}/runs with an Idempotency-Key. Read the report at GET /api/v1/runs/{id} and page through redacted records at GET /api/v1/runs/{id}/evidence. The three Evidence variants expose allowlisted trace fields, bounded metric samples, or structured log metadata and IDs.
+
+## Model configuration
+
+Set DEEPSEEK_API_KEY in the ignored infra/otel-demo/.env.tracepilot file for live analysis. Compose gives the value only to the Worker. The fixed endpoint is https://api.deepseek.com/chat/completions and the fixed API ID is deepseek-flash, currently served by DeepSeek-V4.1-Flash-1017. The Worker sends bounded redacted records and a classified symptom, with two calls maximum per Run. Use synthetic business data in the local lab.
+
+## Verification
+
+From apps/agent with Python 3.12 and the uv-locked developer dependencies, run Ruff, MyPy and pytest -m 'not postgres'. Build the test image with ./scripts/tracepilot-compose.ps1 test-build -AgentOnly. Run ./scripts/tracepilot-compose.ps1 test -AgentOnly while only Agent DB is running to exercise isolated schemas. Ordinary tests isolate model calls with HTTP mocks.
+
+See the [version lock](infra/versions.lock.json), [Agent architecture](docs/architecture/agent-architecture.md), [telemetry adapters](docs/architecture/telemetry-adapters.md), [evidence correlation](docs/architecture/evidence-correlation.md), and [RCA workflow](docs/architecture/rca-workflow.md).

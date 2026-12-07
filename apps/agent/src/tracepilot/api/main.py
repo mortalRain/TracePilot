@@ -133,7 +133,7 @@ def create_app(injected: RunStore | None = None) -> FastAPI:
         try:
             async with store(request).sessions() as session:
                 revision = await session.scalar(text("SELECT version_num FROM alembic_version"))
-                if revision == "0002_evidence_records":
+                if revision == "0003_model_call_budget":
                     return JSONResponse({"status": "ready"})
         except Exception:
             LOG.warning("database_not_ready")

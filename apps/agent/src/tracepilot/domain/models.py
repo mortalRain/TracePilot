@@ -7,7 +7,7 @@ from uuid import UUID
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 PROJECT_SCOPE: Literal["tracepilot"] = "tracepilot"
-GRAPH_VERSION = "wp01b5-v1"
+GRAPH_VERSION = "wp01b6-v1"
 OBSERVABLE_SERVICES = frozenset(
     {
         "ad",
@@ -180,6 +180,10 @@ class Hypothesis(Contract):
     hypothesis_id: UUID
     run_id: UUID
     statement: ShortText
+    rank: int = Field(default=1, ge=1, le=3)
+    mechanism: ShortText | None = None
+    confidence: float | None = Field(default=None, ge=0, le=1)
+    missing_evidence: list[ShortText] = Field(default_factory=list, max_length=6)
     status: Literal["candidate", "supported", "rejected", "inconclusive"]
     supporting_evidence: list[EvidenceRef]
     contradicting_evidence: list[EvidenceRef]
@@ -192,6 +196,8 @@ class Finding(Contract):
     severity: Literal["info", "low", "medium", "high", "critical"]
     confidence: float = Field(ge=0, le=1)
     summary: ShortText
+    mechanism: ShortText | None = None
+    affected_services: list[str] = Field(default_factory=list)
     supporting_evidence_ids: list[UUID]
     contradicting_evidence_ids: list[UUID]
 
@@ -211,6 +217,56 @@ class SourceOutcome(Contract):
     status: Literal["OK", "EMPTY", "UNAVAILABLE", "REJECTED"]
     rejected: int = Field(default=0, ge=0)
     truncated: bool = False
+    metrics: dict[str, Literal["OK", "EMPTY", "UNAVAILABLE", "REJECTED"]] = Field(
+        default_factory=dict
+    )
+
+
+AnalysisStatus = Literal[
+    "ANALYSIS_NOT_IMPLEMENTED",
+    "COMPLETED",
+    "PARTIAL_EVIDENCE",
+    "INSUFFICIENT_EVIDENCE",
+    "MODEL_UNAVAILABLE",
+    "OUTPUT_REJECTED",
+]
+RecommendedCheck = Literal[
+    "compare_baseline",
+    "inspect_upstream",
+    "inspect_downstream",
+    "verify_error_signals",
+    "collect_more_evidence",
+]
+
+
+class EvidenceCompleteness(Contract):
+    provider_results: dict[Source, SourceOutcome]
+    evidence_counts: dict[Source, int]
+    signal_types: list[Signal]
+    time_range: TimeRange
+    correlation_count: int = Field(ge=0)
+    context_record_count: int = Field(ge=0)
+    context_truncated: bool
+    complete: bool
+
+
+class AnalysisMetadata(Contract):
+    model_id: Literal["deepseek-flash"] = "deepseek-flash"
+    model_version: Literal["DeepSeek-V4.1-Flash-1017"] = "DeepSeek-V4.1-Flash-1017"
+    prompt_version: Literal["wp01b6-v1"] = "wp01b6-v1"
+    input_tokens: int = Field(default=0, ge=0)
+    output_tokens: int = Field(default=0, ge=0)
+    latency_ms: int = Field(default=0, ge=0)
+    request_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_.:-]{1,100}$")
+    attempt_count: int = Field(default=0, ge=0, le=2)
+    usage_complete: bool = True
+    completed_phases: list[Literal["generation", "challenge"]] = Field(
+        default_factory=list, max_length=2
+    )
+    failure_code: str | None = Field(default=None, pattern=r"^[A-Z0-9_]{1,48}$")
+    confidence_kind: Literal["UNCALIBRATED_MODEL_SELF_ASSESSMENT"] = (
+        "UNCALIBRATED_MODEL_SELF_ASSESSMENT"
+    )
 
 
 class DiagnosticReport(Contract):
@@ -223,7 +279,11 @@ class DiagnosticReport(Contract):
     findings: list[Finding]
     hypotheses: list[Hypothesis]
     errors: list[str]
-    analysis_status: Literal["ANALYSIS_NOT_IMPLEMENTED"] = "ANALYSIS_NOT_IMPLEMENTED"
+    analysis_status: AnalysisStatus = "ANALYSIS_NOT_IMPLEMENTED"
+    analysis_summary: ShortText | None = None
+    analysis_metadata: AnalysisMetadata | None = None
+    recommended_checks: list[RecommendedCheck] = Field(default_factory=list)
+    evidence_completeness: EvidenceCompleteness | None = None
 
 
 class RunView(Contract):

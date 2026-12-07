@@ -45,6 +45,7 @@ class RunRow(Base):
             "status IN ('QUEUED','RUNNING','SUCCEEDED','FAILED','BLOCKED')", name="ck_run_status"
         ),
         CheckConstraint("attempt_count >= 0", name="ck_run_attempts"),
+        CheckConstraint("model_call_count BETWEEN 0 AND 2", name="ck_run_model_call_budget"),
         CheckConstraint(
             "(status = 'RUNNING') = (lease_owner IS NOT NULL AND lease_expires_at IS NOT NULL)",
             name="ck_run_lease",
@@ -61,6 +62,7 @@ class RunRow(Base):
     query_budget: Mapped[dict[str, int]] = mapped_column(JSONB)
     correlation_id: Mapped[UUID]
     attempt_count: Mapped[int] = mapped_column(default=0)
+    model_call_count: Mapped[int] = mapped_column(server_default="0")
     event_seq: Mapped[int] = mapped_column(default=0)
     lease_owner: Mapped[UUID | None]
     lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

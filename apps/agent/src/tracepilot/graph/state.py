@@ -1,6 +1,7 @@
 from typing import TypedDict
 from uuid import UUID
 
+from tracepilot.application.rca import AnalysisResult, Challenge, Generation, PreparedAnalysis
 from tracepilot.domain.evidence import EvidenceRecord
 from tracepilot.domain.models import (
     Correlation,
@@ -27,3 +28,7 @@ class GraphState(TypedDict, total=False):
     findings: list[Finding]
     execution_status: RunStatus
     errors: list[str]
+    prepared: PreparedAnalysis
+    generation: Generation | None
+    challenge: Challenge | None
+    analysis: AnalysisResult

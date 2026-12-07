@@ -26,6 +26,7 @@ from tracepilot.domain.evidence import (
 )
 from tracepilot.domain.models import OBSERVABLE_SERVICES, PROJECT_SCOPE, RunContext, Source
 from tracepilot.infrastructure.telemetry.port import QueryResult, QuerySpec
+from tracepilot.infrastructure.telemetry.quality import select_spans, structured_log_fields
 
 MAX_BODY = 2 * 2**20
 MAX_SPANS = 500
@@ -143,10 +144,8 @@ class JaegerAdapter:
                 result.rejected += 1
             elif trace_id not in found:
                 found.append(trace_id)
+        selected: list[TraceEvidence] = []
         for offset in range(0, len(found), DETAIL_CONCURRENCY):
-            if len(result.items) >= MAX_SPANS:
-                result.truncated = True
-                break
             details = await asyncio.gather(
                 *[
                     self.detail(trace_id, spec, context.run_id)
@@ -154,11 +153,14 @@ class JaegerAdapter:
                 ]
             )
             for detail in details:
-                room = MAX_SPANS - len(result.items)
-                result.items.extend(detail.items[:room])
+                spans = selected + [
+                    item for item in detail.items if isinstance(item, TraceEvidence)
+                ]
+                selected = select_spans(spans, spec.service, MAX_SPANS)
                 result.rejected += detail.rejected
-                result.truncated |= detail.truncated or len(detail.items) > room
+                result.truncated |= detail.truncated or len(spans) > MAX_SPANS
                 result.unavailable |= detail.unavailable
+        result.items.extend(selected)
         return result
 
     async def detail(self, trace_id: str, spec: QuerySpec, run_id: UUID) -> QueryResult:
@@ -207,10 +209,6 @@ class JaegerAdapter:
                             duration = (end_ns - int(span["startTimeUnixNano"])) / 1e6
                             if duration < 0:
                                 raise ValueError("Span end precedes start")
-                            target_present |= service == spec.service
-                            if len(parsed) >= SPANS_PER_TRACE:
-                                result.truncated = True
-                                continue
                             http_status = next(
                                 (
                                     int(value["value"]["intValue"])
@@ -243,10 +241,12 @@ class JaegerAdapter:
                                     http_status=http_status,
                                 )
                             )
+                            target_present |= service == spec.service
                         except (KeyError, TypeError, ValueError, OverflowError):
                             result.rejected += 1
             if target_present:
-                result.items.extend(parsed)
+                result.truncated = len(parsed) > SPANS_PER_TRACE
+                result.items.extend(select_spans(parsed, spec.service, SPANS_PER_TRACE))
             elif parsed:
                 result.rejected += len(parsed)
         except BodyLimit:
@@ -282,7 +282,7 @@ class PrometheusAdapter:
         bucket = "traces_span_metrics_duration_seconds_bucket"
         result = [
             MetricQuery("request_rate", "1/s", rate, 120),
-            MetricQuery("error_rate", "1/s", f"({errors}) or 0 * ({rate})", 120),
+            MetricQuery("error_rate", "1/s", errors, 120),
             MetricQuery(
                 "p95_latency",
                 "s",
@@ -294,6 +294,14 @@ class PrometheusAdapter:
                 "app_count", "1", f"sum by (service_namespace,service_name) ({calls}{{{selector}}})"
             ),
         ]
+        if service == "checkout":
+            result.append(
+                MetricQuery(
+                    "checkout_rpc_count",
+                    "1",
+                    'label_replace(sum by (service_namespace,job) (rpc_server_call_duration_seconds_count{service_namespace="tracepilot",job="tracepilot/checkout"}),"service_name","checkout","job","tracepilot/checkout")',
+                )
+            )
         if service == "ad":
             result.append(
                 MetricQuery(
@@ -324,6 +332,7 @@ class PrometheusAdapter:
         result = QueryResult("prometheus")
         step = max(1, ceil((spec.time_range.end - spec.time_range.start).total_seconds() / 299))
         for query in self.catalog(spec.service):
+            result.metrics[query.name] = "EMPTY"
             start = spec.time_range.start + timedelta(seconds=query.rate_window_seconds)
             start += timedelta(microseconds=(-start.microsecond) % 1000)
             if start > spec.time_range.end:
@@ -332,6 +341,8 @@ class PrometheusAdapter:
             if remaining == 0:
                 result.truncated = True
                 break
+            previous_rejected = result.rejected
+            previous_items = len(result.items)
             try:
                 payload = await self.http.get(
                     self.URL,
@@ -391,10 +402,16 @@ class PrometheusAdapter:
                         result.rejected += 1
             except BodyLimit:
                 result.truncated = True
+                result.metrics[query.name] = "UNAVAILABLE"
             except (httpx.HTTPError, TimeoutError):
                 result.unavailable = True
+                result.metrics[query.name] = "UNAVAILABLE"
             except (KeyError, TypeError, ValueError, AttributeError):
                 result.rejected += 1
+            if result.rejected > previous_rejected:
+                result.metrics[query.name] = "REJECTED"
+            elif len(result.items) > previous_items:
+                result.metrics[query.name] = "OK"
         return result
 
 
@@ -440,10 +457,12 @@ class LokiAdapter:
                     span_id = known_id(raw_span_id, SPAN_ID)
                     if (raw_trace_id and not trace_id) or (raw_span_id and not span_id):
                         raise ValueError("Malformed log trace or span identifier")
+                    safe_attributes, detected = structured_log_fields(labels | extra)
                     severity = extra.get("severity_text", labels.get("severity_text"))
                     level = severity.upper() if isinstance(severity, str) else None
-                    if level not in severities:
-                        level = None
+                    via_detection = level not in severities
+                    if via_detection:
+                        level = detected
                     number = extra.get("severity_number", labels.get("severity_number"))
                     if isinstance(number, str) and re.fullmatch(r"[0-9]{1,2}", number):
                         number = int(number)
@@ -457,6 +476,7 @@ class LokiAdapter:
                         span_id or "",
                         level or "",
                         str(number),
+                        str(safe_attributes.get("flags", "")),
                     )
                     result.items.append(
                         LogEvidence(
@@ -469,7 +489,11 @@ class LokiAdapter:
                             trace_id=trace_id,
                             span_id=span_id,
                             severity_text=cast(Severity | None, level),
+                            severity_source=("loki_detected" if via_detection else "otlp")
+                            if level
+                            else None,
                             severity_number=number,
+                            safe_attributes=safe_attributes,
                         )
                     )
                 except (IndexError, KeyError, TypeError, ValueError, OverflowError, AttributeError):

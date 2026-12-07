@@ -118,7 +118,9 @@ async def collect_evidence(state: GraphState, provider: TelemetryQueryPort) -> G
             status = "UNAVAILABLE"
         else:
             status = "OK" if accepted else "EMPTY"
-        outcomes[expected] = SourceOutcome(status=status, rejected=rejected, truncated=truncated)
+        outcomes[expected] = SourceOutcome(
+            status=status, rejected=rejected, truncated=truncated, metrics=result.metrics
+        )
         if status in {"UNAVAILABLE", "REJECTED"}:
             codes.append(f"{expected.upper()}_TELEMETRY_{status}")
     return {"evidence": evidence, "source_results": outcomes, "errors": codes}
@@ -196,11 +198,16 @@ def build_evidence_summary(state: GraphState) -> GraphState:
     return {"execution_status": status, "findings": []}
 
 
+def build_diagnostic_report(state: GraphState) -> GraphState:
+    return {"findings": state["analysis"].findings}
+
+
 def result_for(state: GraphState) -> DiagnosticReport:
     status: Literal[RunStatus.SUCCEEDED, RunStatus.BLOCKED]
     status = (
         RunStatus.BLOCKED if state["execution_status"] == RunStatus.BLOCKED else RunStatus.SUCCEEDED
     )
+    analysis = state.get("analysis")
     return DiagnosticReport(
         context=state["request_context"],
         execution_status=status,
@@ -209,6 +216,11 @@ def result_for(state: GraphState) -> DiagnosticReport:
         source_results=state.get("source_results", {}),
         correlations=state["correlation_result"],
         findings=state["findings"],
-        hypotheses=[],
+        hypotheses=analysis.hypotheses if analysis else [],
         errors=state["errors"],
+        analysis_status=analysis.status if analysis else "ANALYSIS_NOT_IMPLEMENTED",
+        analysis_summary=analysis.summary if analysis else None,
+        analysis_metadata=analysis.metadata if analysis else None,
+        recommended_checks=analysis.checks if analysis else [],
+        evidence_completeness=analysis.completeness if analysis else None,
     )

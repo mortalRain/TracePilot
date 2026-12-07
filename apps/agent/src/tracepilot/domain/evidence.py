@@ -28,6 +28,7 @@ MetricName = Literal[
     "error_rate",
     "p95_latency",
     "app_count",
+    "checkout_rpc_count",
     "jvm_class_count",
     "postgresql_backends",
     "valkey_clients",
@@ -110,6 +111,7 @@ class LogEvidence(RecordedEvidence):
     trace_id: TraceId | None = None
     span_id: SpanId | None = None
     severity_text: Severity | None = None
+    severity_source: Literal["otlp", "loki_detected"] | None = None
     severity_number: int | None = Field(default=None, ge=1, le=24)
     body_fingerprint: Digest
     safe_attributes: dict[Literal["flags"], Annotated[int, Field(ge=0, le=255)]] = Field(

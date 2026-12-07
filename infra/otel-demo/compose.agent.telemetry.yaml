@@ -1,6 +1,12 @@
 services:
   agent-worker:
-    networks: [agent-data, agent-telemetry-query]
+    networks:
+      agent-data: {}
+      agent-telemetry-query: {}
+      agent-model-egress:
+        gw_priority: 1
+    environment:
+      DEEPSEEK_API_KEY: "${DEEPSEEK_API_KEY:-}"
   jaeger:
     networks: [observability, agent-telemetry-query]
   prometheus:
@@ -9,6 +15,13 @@ services:
     networks: [observability, agent-telemetry-query]
 
 networks:
+  agent-model-egress:
+    name: tracepilot-agent-model-egress
+    driver: bridge
+    internal: false
+    ipam:
+      config:
+        - subnet: 10.211.216.0/24
   agent-telemetry-query:
     name: tracepilot-agent-telemetry-query
     driver: bridge

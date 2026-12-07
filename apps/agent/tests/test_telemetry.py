@@ -71,6 +71,8 @@ async def test_fixed_gets_and_per_source_parsing():
             assert (
                 'service_namespace="tracepilot",service_name="checkout"'
                 in request.url.params["query"]
+                or 'service_namespace="tracepilot",job="tracepilot/checkout"'
+                in request.url.params["query"]
             )
             assert int(request.url.params["step"]) >= 7
             return httpx.Response(
@@ -118,6 +120,7 @@ async def test_fixed_gets_and_per_source_parsing():
         logged = await adapters.query(logs, ctx)
         assert [item.source for item in traced.items + measured.items + logged.items] == [
             "jaeger",
+            "prometheus",
             "prometheus",
             "prometheus",
             "prometheus",

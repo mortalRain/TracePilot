@@ -78,7 +78,7 @@ $start.WorkingDirectory = $root
 
 # Compose gives shell variables precedence over both env files.
 foreach ($key in @($start.Environment.Keys)) {
-    if ($key -match '^COMPOSE_' -or $key -eq 'DOCKER_DEFAULT_PLATFORM') {
+    if ($key -match '^COMPOSE_' -or $key -in 'DOCKER_DEFAULT_PLATFORM','DEEPSEEK_API_KEY') {
         [void]$start.Environment.Remove($key)
     }
 }
@@ -152,6 +152,18 @@ try {
     $stderr = $process.StandardError.ReadToEndAsync()
     $process.WaitForExit()
     if ($stderr.Result) { [Console]::Error.Write($stderr.Result) }
-    if ($stdout.Result) { Write-Output $stdout.Result }
+    if ($stdout.Result -and $process.ExitCode -eq 0) {
+        if ($Action -eq 'config' -and $Json) {
+            $model = ConvertFrom-Json -InputObject $stdout.Result -AsHashtable
+            foreach ($service in $model.services.Values) {
+                if ($service.environment -and $service.environment.Contains('DEEPSEEK_API_KEY')) {
+                    $service.environment['DEEPSEEK_API_KEY'] = '[redacted]'
+                }
+            }
+            Write-Output ($model | ConvertTo-Json -Depth 90)
+        } else {
+            Write-Output $stdout.Result
+        }
+    }
     exit $process.ExitCode
 } finally { $process.Dispose() }

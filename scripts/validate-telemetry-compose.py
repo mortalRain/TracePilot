@@ -9,7 +9,7 @@ QUERY_MEMBERS = {"agent-worker", "jaeger", "prometheus", "loki"}
 AGENT_NETWORKS = {
     "agent-db": {"agent-data"},
     "agent-api": {"agent-data", "agent-gateway-backend"},
-    "agent-worker": {"agent-data", "agent-telemetry-query"},
+    "agent-worker": {"agent-data", "agent-telemetry-query", "agent-model-egress"},
     "agent-gateway": {"agent-gateway-backend", "agent-ingress"},
 }
 
@@ -27,6 +27,14 @@ def validate(model):
     query = model["networks"]["agent-telemetry-query"]
     assert query == {"name": "tracepilot-agent-telemetry-query", "driver": "bridge", "internal": True,
                      "ipam": {"config": [{"subnet": "10.211.215.0/24"}]}}
+    egress = model["networks"]["agent-model-egress"]
+    assert egress["name"] == "tracepilot-agent-model-egress" and egress["driver"] == "bridge"
+    assert not egress.get("internal") and egress["ipam"]["config"] == [{"subnet": "10.211.216.0/24"}]
+    assert model["networks"]["agent-data"]["internal"] is True
+    assert {name for name, nets in networks.items() if "agent-model-egress" in nets} == {"agent-worker"}
+    assert services["agent-worker"]["networks"]["agent-model-egress"]["gw_priority"] == 1
+    assert {name for name, spec in services.items() if "DEEPSEEK_API_KEY" in spec.get("environment", {})} == {"agent-worker"}
+    assert services["agent-worker"]["environment"]["DEEPSEEK_API_KEY"] == "[redacted]"
     expected_ports = {"frontend-proxy": 18080, "agent-gateway": 18081, "jaeger": 16686, "prometheus": 19090}
     bindings = {}
     caps = {}
@@ -45,7 +53,7 @@ def validate(model):
         assert caps[name] == budget["services"][name]
     assert bindings == expected_ports and sum(caps.values()) == budget["totals"]["fullRuntime"] == 5140
     assert budget["engineAvailableMiB"] - sum(caps.values()) == budget["fullRuntimeHeadroomMiB"] == 783
-    print(json.dumps({"result": "PASS", "queryNetwork": query, "memberships": {
+    print(json.dumps({"result": "PASS", "queryNetwork": query, "modelEgressNetwork": egress, "credentialScope": ["agent-worker"], "memberships": {
         name: sorted(values) for name, values in networks.items()}, "loopbackPorts": bindings,
         "memoryMiB": caps, "totalMiB": sum(caps.values())}, indent=2))
 

@@ -46,7 +46,7 @@ async def test_concurrent_idempotency_and_migration(postgres_store):
     async with store.sessions() as session:
         assert (
             await session.scalar(text("SELECT version_num FROM alembic_version"))
-            == "0002_evidence_records"
+            == "0003_model_call_budget"
         )
         assert await session.scalar(text("SELECT to_regclass('evidence_records') IS NOT NULL"))
 
